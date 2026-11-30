@@ -2,8 +2,8 @@ use crate::capabilities::resolve_kiro_effort_path;
 use crate::concerns::image::parse_data_uri;
 use crate::concerns::json::{js_truthy, safe_parse_json};
 use crate::concerns::kiro_conversation::{
-    CanonicalizeKiroInput, canonicalize_kiro_conversation, kiro_constants,
-    kiro_empty_user_content, normalize_kiro_tool_specs,
+    CanonicalizeKiroInput, canonicalize_kiro_conversation, kiro_constants, kiro_empty_user_content,
+    normalize_kiro_tool_specs,
 };
 use crate::concerns::kiro_replay::{KiroReplayCache, KiroReplayInput, apply_kiro_session_replay};
 use crate::entropy::RequestEntropy;
@@ -330,10 +330,7 @@ pub(crate) fn resolve_profile_arn(credentials: Option<&KiroCredentials>) -> Stri
         .and_then(|p| p.profile_arn.as_deref())
         .filter(|s| !s.is_empty());
 
-    let account_bound = matches!(
-        auth_method,
-        Some("api_key" | "idc" | "external_idp")
-    );
+    let account_bound = matches!(auth_method, Some("api_key" | "idc" | "external_idp"));
     if account_bound {
         resolved_arn.unwrap_or("").to_string()
     } else if let Some(arn) = resolved_arn {
@@ -371,14 +368,8 @@ pub(crate) fn merge_consecutive_user_history(history: Vec<Value>) -> Vec<Value> 
                 .and_then(Value::as_object_mut)
                 && let Some(cur_u) = current.get("userInputMessage").and_then(Value::as_object)
             {
-                let prev_content = prev_u
-                    .get("content")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                let cur_content = cur_u
-                    .get("content")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
+                let prev_content = prev_u.get("content").and_then(Value::as_str).unwrap_or("");
+                let cur_content = cur_u.get("content").and_then(Value::as_str).unwrap_or("");
                 prev_u.insert(
                     "content".to_string(),
                     Value::String(format!("{prev_content}\n\n{cur_content}")),
@@ -612,10 +603,7 @@ fn convert_messages(
             }
 
             if orig_role == "tool" {
-                let tool_content = msg
-                    .get("content")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
+                let tool_content = msg.get("content").and_then(Value::as_str).unwrap_or("");
                 let status = if msg.get("is_error").is_some_and(js_truthy)
                     || msg.get("status").and_then(Value::as_str) == Some("error")
                 {
@@ -630,7 +618,8 @@ fn convert_messages(
                 }));
             } else if !content.is_empty() {
                 if was_system {
-                    pending_user_content.push(format!("<instructions>\n{content}\n</instructions>"));
+                    pending_user_content
+                        .push(format!("<instructions>\n{content}\n</instructions>"));
                 } else {
                     pending_user_content.push(content);
                 }
@@ -775,7 +764,9 @@ fn convert_messages(
     }
 }
 
-pub(crate) fn build_restored_tool_names(name_entries: &[(String, String)]) -> Vec<(String, String)> {
+pub(crate) fn build_restored_tool_names(
+    name_entries: &[(String, String)],
+) -> Vec<(String, String)> {
     name_entries
         .iter()
         .filter(|(original, sanitized)| original != sanitized)
@@ -960,8 +951,7 @@ fn openai_to_kiro_request_inner(
 
     let model_intent = resolve_kiro_model_intent(model);
     let upstream_model = model_intent.upstream.clone();
-    let thinking_body =
-        apply_kiro_thinking_override(body, model_intent.thinking_override.as_ref());
+    let thinking_body = apply_kiro_thinking_override(body, model_intent.thinking_override.as_ref());
     let raw_headers = credentials.and_then(|c| c.raw_headers.as_ref());
     let thinking_budget =
         resolve_kiro_thinking_budget(&thinking_body, raw_headers, &model_intent.model);
@@ -1177,7 +1167,13 @@ mod tests {
                 &mut session_store,
                 &mut replay_cache,
             );
-            assert!(out_api.payload.expect("payload").get("profileArn").is_none());
+            assert!(
+                out_api
+                    .payload
+                    .expect("payload")
+                    .get("profileArn")
+                    .is_none()
+            );
         }
     }
 
@@ -1208,10 +1204,10 @@ mod tests {
             gpt_payload["additionalModelRequestFields"],
             json!({ "reasoning": { "effort": "xhigh" } })
         );
-        let gpt_content = gpt_payload["conversationState"]["currentMessage"]["userInputMessage"]
-            ["content"]
-            .as_str()
-            .unwrap_or("");
+        let gpt_content =
+            gpt_payload["conversationState"]["currentMessage"]["userInputMessage"]["content"]
+                .as_str()
+                .unwrap_or("");
         assert!(!gpt_content.contains("<thinking_mode>"));
         assert!(!gpt_content.contains("<max_thinking_length>"));
 

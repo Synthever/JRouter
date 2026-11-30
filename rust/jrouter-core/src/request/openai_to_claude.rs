@@ -1,4 +1,4 @@
-use crate::capabilities::resolve_capabilities_with_overrides;
+use crate::capabilities::{RuntimeCapOverrides, resolve_capabilities_with_overrides};
 use crate::concerns::image::parse_data_uri;
 use crate::concerns::json::{js_finite_number, js_truthy, safe_parse_json};
 use crate::formats::claude::claude_system_prompt;
@@ -69,10 +69,7 @@ fn get_content_blocks_from_message(msg: &Value) -> Vec<Value> {
                         }
                         Some("tool_result") => {
                             let mut tr = Map::new();
-                            tr.insert(
-                                "type".to_string(),
-                                Value::String("tool_result".to_string()),
-                            );
+                            tr.insert("type".to_string(), Value::String("tool_result".to_string()));
                             tr.insert(
                                 "tool_use_id".to_string(),
                                 part.get("tool_use_id").cloned().unwrap_or(Value::Null),
@@ -222,13 +219,25 @@ fn flush_current_message(
 
 /// Port of `openaiToClaudeRequest` (`open-sse/translator/request/openai-to-claude.js`).
 pub fn openai_to_claude_request(model: &str, body: &Value, stream: bool) -> Value {
-    let caps = resolve_capabilities_with_overrides(None, model, None);
+    openai_to_claude_request_with_overrides(model, body, stream, None).0
+}
+
+/// Same as `openai_to_claude_request`, applying optional runtime capability/limit overrides
+/// and returning `toolNameMap` entries (`(tool_name, original_name)`).
+pub fn openai_to_claude_request_with_overrides(
+    model: &str,
+    body: &Value,
+    stream: bool,
+    overrides: Option<&RuntimeCapOverrides>,
+) -> (Value, Vec<(String, String)>) {
+    let caps = resolve_capabilities_with_overrides(None, model, overrides);
     let model_ceiling = caps
         .get("maxOutput")
         .and_then(js_finite_number)
         .map(|n| n as i64)
         .filter(|&n| n > 0);
     let max_tokens = adjust_max_tokens(body, model_ceiling);
+    let mut tool_name_entries: Vec<(String, String)> = Vec::new();
 
     let mut result = Map::new();
     result.insert("model".to_string(), Value::String(model.to_string()));
@@ -385,11 +394,9 @@ pub fn openai_to_claude_request(model: &str, body: &Value, stream: bool) -> Valu
                 .get("function")
                 .filter(|v| js_truthy(v))
                 .unwrap_or(tool);
-            let original_name = tool_data
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or("");
+            let original_name = tool_data.get("name").and_then(Value::as_str).unwrap_or("");
             let tool_name = format!("{CLAUDE_OAUTH_TOOL_PREFIX}{original_name}");
+            tool_name_entries.push((tool_name.clone(), original_name.to_string()));
             let description = tool_data
                 .get("description")
                 .and_then(Value::as_str)
@@ -422,7 +429,7 @@ pub fn openai_to_claude_request(model: &str, body: &Value, stream: bool) -> Valu
         result.insert("tool_choice".to_string(), convert_openai_tool_choice(tc));
     }
 
-    Value::Object(result)
+    (Value::Object(result), tool_name_entries)
 }
 
 /// Port of `openaiToClaudeRequestForAntigravity` (`open-sse/translator/request/openai-to-claude.js`).

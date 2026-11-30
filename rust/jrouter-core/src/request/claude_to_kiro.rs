@@ -1,7 +1,7 @@
 use crate::concerns::json::{js_finite_number, js_truthy};
 use crate::concerns::kiro_conversation::{
-    CanonicalizeKiroInput, canonicalize_kiro_conversation, kiro_constants,
-    kiro_empty_user_content, normalize_kiro_tool_specs,
+    CanonicalizeKiroInput, canonicalize_kiro_conversation, kiro_constants, kiro_empty_user_content,
+    normalize_kiro_tool_specs,
 };
 use crate::concerns::kiro_replay::{KiroReplayCache, KiroReplayInput, apply_kiro_session_replay};
 use crate::entropy::RequestEntropy;
@@ -394,8 +394,7 @@ fn claude_to_kiro_request_inner(
 
     let model_intent = resolve_kiro_model_intent(model);
     let upstream_model = model_intent.upstream.clone();
-    let thinking_body =
-        apply_kiro_thinking_override(body, model_intent.thinking_override.as_ref());
+    let thinking_body = apply_kiro_thinking_override(body, model_intent.thinking_override.as_ref());
     let raw_headers = credentials.and_then(|c| c.raw_headers.as_ref());
     let thinking_budget =
         resolve_kiro_thinking_budget(&thinking_body, raw_headers, &model_intent.model);
@@ -610,7 +609,7 @@ mod tests {
 
     #[test]
     fn claude_to_kiro_replays_msg0_and_handles_array_system_interleaved_header_and_tool_placeholder()
-    {
+     {
         let mut entropy = RequestEntropy::default();
         entropy.now_iso = Some("2026-11-30T10:00:00.000Z".to_string());
         entropy.uuid_seed = Some(13);
@@ -641,11 +640,11 @@ mod tests {
         .payload
         .expect("first payload");
 
-        let first_content = first["conversationState"]["currentMessage"]["userInputMessage"]
-            ["content"]
-            .as_str()
-            .unwrap_or("")
-            .to_string();
+        let first_content =
+            first["conversationState"]["currentMessage"]["userInputMessage"]["content"]
+                .as_str()
+                .unwrap_or("")
+                .to_string();
         assert!(first_content.contains("<thinking_mode>enabled</thinking_mode>"));
         assert!(first_content.contains("Part A\nPart B"));
 
@@ -675,10 +674,10 @@ mod tests {
             second["conversationState"]["history"][0]["userInputMessage"]["content"],
             json!(first_content)
         );
-        let second_cur = second["conversationState"]["currentMessage"]["userInputMessage"]
-            ["content"]
-            .as_str()
-            .unwrap_or("");
+        let second_cur =
+            second["conversationState"]["currentMessage"]["userInputMessage"]["content"]
+                .as_str()
+                .unwrap_or("");
         assert!(second_cur.contains("2026-11-30T11:00:00.000Z"));
         assert!(second_cur.contains("Tool results provided."));
     }

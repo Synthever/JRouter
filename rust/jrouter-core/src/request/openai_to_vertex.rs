@@ -3,6 +3,20 @@ use crate::formats::gemini::thinking_signatures;
 use crate::request::openai_to_gemini::{GeminiCredentials, openai_to_gemini_request};
 use serde_json::Value;
 
+fn remove_key_preserving_order(map: &mut serde_json::Map<String, Value>, key: &str) {
+    if map.contains_key(key) {
+        let entries: Vec<(String, Value)> = map
+            .iter()
+            .filter(|(k, _)| k.as_str() != key)
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        map.clear();
+        for (k, v) in entries {
+            map.insert(k, v);
+        }
+    }
+}
+
 fn post_process_for_vertex(mut body: Value) -> Value {
     let vertex_sig = &thinking_signatures().default_thinking_vertex_signature;
 
@@ -22,13 +36,13 @@ fn post_process_for_vertex(mut body: Value) -> Value {
                     );
                 }
                 if let Some(fc) = obj.get_mut("functionCall").and_then(Value::as_object_mut) {
-                    fc.remove("id");
+                    remove_key_preserving_order(fc, "id");
                 }
                 if let Some(fr) = obj
                     .get_mut("functionResponse")
                     .and_then(Value::as_object_mut)
                 {
-                    fr.remove("id");
+                    remove_key_preserving_order(fr, "id");
                 }
             }
         }

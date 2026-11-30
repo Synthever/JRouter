@@ -7,3 +7,4 @@ pub mod formats;
 pub mod request;
 pub mod session;
 pub mod thinking;
+pub mod translate;

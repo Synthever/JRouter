@@ -467,6 +467,12 @@ pub fn wrap_in_cloud_code_envelope(
         .map(str::to_string)
         .unwrap_or_else(|| generate_project_id(entropy));
 
+    let request_id = if is_antigravity {
+        format!("agent-{}", entropy.next_uuid())
+    } else {
+        generate_request_id(entropy)
+    };
+
     let session_id =
         to_numeric_session_id(credentials.and_then(|c| c.client_session_id.as_deref()))
             .unwrap_or_else(|| {
@@ -513,12 +519,6 @@ pub fn wrap_in_cloud_code_envelope(
         );
     }
 
-    let request_id = if is_antigravity {
-        format!("agent-{}", entropy.next_uuid())
-    } else {
-        generate_request_id(entropy)
-    };
-
     json!({
         "project": project_id,
         "model": model,
@@ -541,6 +541,8 @@ pub fn wrap_in_cloud_code_envelope_for_claude(
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .unwrap_or_else(|| generate_project_id(entropy));
+
+    let request_id = format!("agent-{}", entropy.next_uuid());
 
     let session_id =
         to_numeric_session_id(credentials.and_then(|c| c.client_session_id.as_deref()))
@@ -729,8 +731,7 @@ pub fn wrap_in_cloud_code_envelope_for_claude(
                 .get("name")
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
-                && let Some(input_schema) =
-                    tool.get("input_schema").filter(|v| js_truthy(v))
+                && let Some(input_schema) = tool.get("input_schema").filter(|v| js_truthy(v))
             {
                 let mut cleaned = input_schema.clone();
                 clean_json_schema_for_antigravity(&mut cleaned);
@@ -786,7 +787,7 @@ pub fn wrap_in_cloud_code_envelope_for_claude(
         "project": project_id,
         "model": model,
         "userAgent": "antigravity",
-        "requestId": format!("agent-{}", entropy.next_uuid()),
+        "requestId": request_id,
         "request": Value::Object(req),
     })
 }

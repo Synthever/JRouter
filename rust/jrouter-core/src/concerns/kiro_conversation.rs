@@ -115,10 +115,7 @@ fn append_text(target: &mut Map<String, Value>, extra: &str) {
     if extra.is_empty() {
         return;
     }
-    let existing = target
-        .get("content")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let existing = target.get("content").and_then(Value::as_str).unwrap_or("");
     let next = if existing.is_empty() {
         extra.to_string()
     } else {
@@ -307,10 +304,7 @@ fn tool_result_text(tool_result: &Value) -> String {
         Some(Value::Array(arr)) => arr
             .iter()
             .map(|part| {
-                let inner = part
-                    .get("text")
-                    .filter(|v| !v.is_null())
-                    .unwrap_or(part);
+                let inner = part.get("text").filter(|v| !v.is_null()).unwrap_or(part);
                 js_text(Some(inner))
             })
             .filter(|s| !s.is_empty())
@@ -462,7 +456,10 @@ fn normalize_turns(
     }
 
     for turn in &mut turns {
-        if let Some(u) = turn.get_mut("userInputMessage").and_then(Value::as_object_mut) {
+        if let Some(u) = turn
+            .get_mut("userInputMessage")
+            .and_then(Value::as_object_mut)
+        {
             let has_results = u
                 .get("userInputMessageContext")
                 .and_then(|c| c.get("toolResults"))
@@ -555,10 +552,7 @@ fn normalize_tool_result(result: &Value) -> Value {
         Some(Value::Array(arr)) => arr
             .iter()
             .map(|part| {
-                let inner = part
-                    .get("text")
-                    .filter(|v| !v.is_null())
-                    .unwrap_or(part);
+                let inner = part.get("text").filter(|v| !v.is_null()).unwrap_or(part);
                 json!({ "text": js_text(Some(inner)) })
             })
             .collect(),
@@ -671,10 +665,7 @@ fn reconcile_tool_pair(
             .unwrap_or_else(|| raw_name.to_string());
         let raw_input = call.get("input").cloned();
         let normalized_input = normalize_tool_input(raw_input.as_ref());
-        call_queues
-            .entry(key.clone())
-            .or_default()
-            .push(call_index);
+        call_queues.entry(key.clone()).or_default().push(call_index);
         call_records.push(CallRecord {
             call_index,
             key,
@@ -993,10 +984,7 @@ pub fn canonicalize_kiro_conversation(
                 .get_mut("userInputMessageContext")
                 .and_then(Value::as_object_mut)
         {
-            ctx.insert(
-                "tools".to_string(),
-                Value::Array(input.tool_specs.to_vec()),
-            );
+            ctx.insert("tools".to_string(), Value::Array(input.tool_specs.to_vec()));
         }
         clean_user_context(final_current);
     }
@@ -1058,7 +1046,8 @@ mod tests {
     }
 
     #[test]
-    fn normalize_kiro_tool_specs_preserves_mcp_underscores_sanitizes_collisions_and_cleans_schema() {
+    fn normalize_kiro_tool_specs_preserves_mcp_underscores_sanitizes_collisions_and_cleans_schema()
+    {
         let long_desc = "x".repeat(11_000);
         let tools = vec![
             json!({ "name": "mcp__gitea__search_repos", "description": "Search Gitea" }),
@@ -1237,10 +1226,10 @@ mod tests {
         let calls = canon_dup.history[1]["assistantResponseMessage"]["toolUses"]
             .as_array()
             .expect("toolUses");
-        let results = canon_dup.current_message["userInputMessage"]["userInputMessageContext"]
-            ["toolResults"]
-            .as_array()
-            .expect("toolResults");
+        let results =
+            canon_dup.current_message["userInputMessage"]["userInputMessageContext"]["toolResults"]
+                .as_array()
+                .expect("toolResults");
         assert_eq!(calls.len(), 2);
         assert_ne!(calls[0]["toolUseId"], calls[1]["toolUseId"]);
         assert_eq!(calls[0]["toolUseId"], results[0]["toolUseId"]);
@@ -1251,10 +1240,7 @@ mod tests {
             json!({ "name": "first", "input_schema": { "type": "object", "properties": {} } }),
         ];
         let norm1 = normalize_kiro_tool_specs(&tools1);
-        let cur_mal = user(
-            "continue",
-            vec![result("t1", "one"), result("t2", "two")],
-        );
+        let cur_mal = user("continue", vec![result("t1", "one"), result("t2", "two")]);
         let canon_mal = canonicalize_kiro_conversation(CanonicalizeKiroInput {
             history: &[
                 user("start", vec![]),

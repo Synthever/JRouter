@@ -262,10 +262,7 @@ fn fix_missing_tool_responses_openai(messages: &mut Vec<Value>) {
 
             let missing: Vec<Value> = tool_call_ids
                 .into_iter()
-                .filter(|id| {
-                    id.as_str()
-                        .is_none_or(|s| !responded_ids.contains(s))
-                })
+                .filter(|id| id.as_str().is_none_or(|s| !responded_ids.contains(s)))
                 .map(|id| {
                     json!({
                         "role": "tool",
@@ -308,6 +305,7 @@ fn convert_tool_choice(choice: &Value) -> Value {
 pub fn claude_to_openai_request(model: &str, body: &Value, stream: bool) -> Value {
     let mut result = Map::new();
     result.insert("model".to_string(), Value::String(model.to_string()));
+    result.insert("messages".to_string(), Value::Array(Vec::new()));
     result.insert("stream".to_string(), Value::Bool(stream));
 
     if body.get("max_tokens").is_some_and(js_truthy) {
@@ -352,7 +350,9 @@ pub fn claude_to_openai_request(model: &str, body: &Value, stream: bool) -> Valu
     }
 
     fix_missing_tool_responses_openai(&mut out_messages);
-    result.insert("messages".to_string(), Value::Array(out_messages));
+    if let Some(msgs) = result.get_mut("messages") {
+        *msgs = Value::Array(out_messages);
+    }
 
     if let Some(tools) = body.get("tools").and_then(Value::as_array) {
         let mapped_tools: Vec<Value> = tools
@@ -460,7 +460,10 @@ mod tests {
         assert_eq!(out["reasoning_effort"], json!("high"));
 
         let msgs = out["messages"].as_array().expect("messages");
-        assert_eq!(msgs[0], json!({ "role": "system", "content": "Line1\nLine2" }));
+        assert_eq!(
+            msgs[0],
+            json!({ "role": "system", "content": "Line1\nLine2" })
+        );
         assert_eq!(
             msgs[1]["content"],
             json!([

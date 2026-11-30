@@ -1,4 +1,4 @@
-use crate::capabilities::resolve_capabilities_with_overrides;
+use crate::capabilities::{RuntimeCapOverrides, resolve_capabilities_with_overrides};
 use crate::concerns::json::{js_finite_number, js_truthy};
 use crate::entropy::RequestEntropy;
 use crate::formats::max_tokens::DEFAULT_MAX_TOKENS;
@@ -256,7 +256,8 @@ pub fn cloak_claude_tools(body: &Value) -> (Value, Vec<(String, String)>) {
     let suffix = &c.claude_tool_suffix;
     let mut entries: Vec<(String, String)> = Vec::new();
     let mut client_tool_names: HashSet<String> = HashSet::new();
-    let mut client_declarations: Vec<Value> = Vec::with_capacity(tools.len() + c.cc_decoy_tools.len());
+    let mut client_declarations: Vec<Value> =
+        Vec::with_capacity(tools.len() + c.cc_decoy_tools.len());
 
     for tool in tools {
         if tool.get("type").is_some_and(js_truthy) {
@@ -290,7 +291,10 @@ pub fn cloak_claude_tools(body: &Value) -> (Value, Vec<(String, String)>) {
                         && let Some(b_obj) = block.as_object_mut()
                     {
                         let b_name = b_obj.get("name").and_then(Value::as_str).unwrap_or("");
-                        b_obj.insert("name".to_string(), Value::String(format!("{b_name}{suffix}")));
+                        b_obj.insert(
+                            "name".to_string(),
+                            Value::String(format!("{b_name}{suffix}")),
+                        );
                     }
                 }
             }
@@ -745,13 +749,16 @@ fn mark_final_tool_results(body: &mut Value) -> bool {
         .and_then(|m| m.last())
         .is_some_and(|last| {
             last.get("role").and_then(Value::as_str) == Some("user")
-                && last.get("content").and_then(Value::as_array).is_some_and(|c| {
-                    c.iter()
-                        .any(|b| b.get("type").and_then(Value::as_str) == Some("tool_result"))
-                        && !c
-                            .iter()
-                            .any(|b| b.get("cache_control").is_some_and(js_truthy))
-                })
+                && last
+                    .get("content")
+                    .and_then(Value::as_array)
+                    .is_some_and(|c| {
+                        c.iter()
+                            .any(|b| b.get("type").and_then(Value::as_str) == Some("tool_result"))
+                            && !c
+                                .iter()
+                                .any(|b| b.get("cache_control").is_some_and(js_truthy))
+                    })
         });
     if !eligible {
         return false;
@@ -927,11 +934,7 @@ fn build_thinking_placeholder(provider: Option<&str>, unsigned: bool) -> Value {
     if provider != Some("deepseek") && !unsigned {
         block.insert(
             "signature".to_string(),
-            Value::String(
-                claude_constants()
-                    .default_thinking_claude_signature
-                    .clone(),
-            ),
+            Value::String(claude_constants().default_thinking_claude_signature.clone()),
         );
     }
     Value::Object(block)
@@ -958,6 +961,30 @@ pub fn prepare_claude_request(
     session_id: Option<&str>,
     entropy: &mut RequestEntropy,
 ) -> Value {
+    prepare_claude_request_with_overrides(
+        body,
+        provider,
+        api_key,
+        connection_id,
+        raw_headers,
+        session_id,
+        None,
+        entropy,
+    )
+}
+
+/// Same as `prepare_claude_request`, applying optional runtime capability/limit overrides.
+#[allow(clippy::too_many_arguments)]
+pub fn prepare_claude_request_with_overrides(
+    body: &Value,
+    provider: Option<&str>,
+    api_key: Option<&str>,
+    connection_id: Option<&str>,
+    raw_headers: Option<&Value>,
+    session_id: Option<&str>,
+    overrides: Option<&RuntimeCapOverrides>,
+    entropy: &mut RequestEntropy,
+) -> Value {
     let mut result = body.clone();
     let Some(root) = result.as_object_mut() else {
         return result;
@@ -978,7 +1005,7 @@ pub fn prepare_claude_request(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let model_caps = resolve_capabilities_with_overrides(provider, &model_str, None);
+    let model_caps = resolve_capabilities_with_overrides(provider, &model_str, overrides);
 
     if let Some(off_type) = model_caps.get("thinkingOffType").and_then(Value::as_str)
         && root
@@ -1115,9 +1142,7 @@ pub fn prepare_claude_request(
             || (provider == Some("opencode-go") && is_deep_seek_model(&model_str));
         let handle_thinking = handles_thinking_blocks(provider) || deep_seek_served;
         let is_claude_native = provider == Some("claude");
-        let default_sig = claude_constants()
-            .default_thinking_claude_signature
-            .clone();
+        let default_sig = claude_constants().default_thinking_claude_signature.clone();
 
         let mut last_assistant_processed = false;
         for msg in filtered.iter_mut().rev() {
@@ -1215,7 +1240,11 @@ pub fn prepare_claude_request(
                     }
                 })
                 .map(|tool| {
-                    if let Some(fn_obj) = tool.get("function").filter(|v| js_truthy(v)).and_then(Value::as_object) {
+                    if let Some(fn_obj) = tool
+                        .get("function")
+                        .filter(|v| js_truthy(v))
+                        .and_then(Value::as_object)
+                    {
                         let mut mapped = Map::new();
                         if let Some(name) = fn_obj.get("name") {
                             mapped.insert("name".to_string(), name.clone());
@@ -1320,7 +1349,9 @@ mod tests {
         let sys = out["system"].as_array().expect("system array");
         assert_eq!(sys.len(), 2);
         let billing = sys[0]["text"].as_str().unwrap_or("");
-        assert!(billing.starts_with("x-anthropic-billing-header: cc_version=2.1.280.abc; cc_entrypoint=sdk-cli; cch="));
+        assert!(billing.starts_with(
+            "x-anthropic-billing-header: cc_version=2.1.280.abc; cc_entrypoint=sdk-cli; cch="
+        ));
         assert_eq!(
             sys[1]["cache_control"],
             json!({ "type": "ephemeral", "ttl": "1h" })
@@ -1332,10 +1363,7 @@ mod tests {
             parsed_uid["session_id"],
             json!("11111111-2222-3333-4444-555555555555")
         );
-        assert_eq!(
-            parsed_uid["device_id"].as_str().map(str::len),
-            Some(64)
-        );
+        assert_eq!(parsed_uid["device_id"].as_str().map(str::len), Some(64));
         assert_eq!(
             extract_claude_session_id_from_user_id(Some(uid_str)),
             Some("11111111-2222-3333-4444-555555555555".to_string())
@@ -1387,7 +1415,15 @@ mod tests {
             ]
         });
 
-        let out = prepare_claude_request(&body, Some("anthropic"), None, None, None, None, &mut entropy);
+        let out = prepare_claude_request(
+            &body,
+            Some("anthropic"),
+            None,
+            None,
+            None,
+            None,
+            &mut entropy,
+        );
         assert!(out["system"][0].get("cache_control").is_none());
         assert_eq!(
             out["system"][1]["cache_control"],
@@ -1427,7 +1463,11 @@ mod tests {
             over["system"][0]["cache_control"],
             json!({ "type": "ephemeral", "ttl": "1h" })
         );
-        assert!(over["messages"][0]["content"][0].get("cache_control").is_none());
+        assert!(
+            over["messages"][0]["content"][0]
+                .get("cache_control")
+                .is_none()
+        );
         assert_eq!(
             over["messages"][3]["content"][0]["cache_control"],
             json!({ "type": "ephemeral" })
@@ -1447,7 +1487,8 @@ mod tests {
                 { "role": "user", "content": [{ "type": "text", "text": "   " }] }
             ]
         });
-        let out = prepare_claude_request(&body, Some("claude"), None, None, None, None, &mut entropy);
+        let out =
+            prepare_claude_request(&body, Some("claude"), None, None, None, None, &mut entropy);
         let msgs = out["messages"].as_array().expect("messages");
         assert_eq!(msgs.len(), 3);
         assert_eq!(msgs[2]["role"], json!("user"));
@@ -1462,8 +1503,15 @@ mod tests {
                 { "role": "assistant", "content": [{ "type": "text", "text": "Sure:" }] }
             ]
         });
-        let out_prefill =
-            prepare_claude_request(&prefill, Some("claude"), None, None, None, None, &mut entropy);
+        let out_prefill = prepare_claude_request(
+            &prefill,
+            Some("claude"),
+            None,
+            None,
+            None,
+            None,
+            &mut entropy,
+        );
         assert_eq!(out_prefill["messages"].as_array().map(Vec::len), Some(2));
         assert_eq!(out_prefill["messages"][1]["role"], json!("assistant"));
 
@@ -1486,8 +1534,15 @@ mod tests {
             "thinking": { "type": "enabled", "budget_tokens": 128000 },
             "messages": [{ "role": "user", "content": "q" }]
         });
-        let out_64k =
-            prepare_claude_request(&body_64k, Some("anthropic"), None, None, None, None, &mut entropy);
+        let out_64k = prepare_claude_request(
+            &body_64k,
+            Some("anthropic"),
+            None,
+            None,
+            None,
+            None,
+            &mut entropy,
+        );
         assert_eq!(out_64k["max_tokens"], json!(64000));
         let b64 = out_64k["thinking"]["budget_tokens"].as_i64().unwrap_or(0);
         assert!(b64 > 0 && b64 < 64000);
@@ -1499,8 +1554,15 @@ mod tests {
             "thinking": { "type": "enabled", "budget_tokens": 128000 },
             "messages": [{ "role": "user", "content": "q" }]
         });
-        let out_128k =
-            prepare_claude_request(&body_128k, Some("anthropic"), None, None, None, None, &mut entropy);
+        let out_128k = prepare_claude_request(
+            &body_128k,
+            Some("anthropic"),
+            None,
+            None,
+            None,
+            None,
+            &mut entropy,
+        );
         assert_eq!(out_128k["max_tokens"], json!(128000));
         assert_eq!(out_128k["thinking"]["budget_tokens"], json!(126976));
     }
@@ -1588,12 +1650,27 @@ mod tests {
                 }
             ]
         });
-        let out_oc =
-            prepare_claude_request(&opencode, Some("opencode"), None, None, None, None, &mut entropy);
-        assert_eq!(out_oc["messages"][1]["content"].as_array().map(Vec::len), Some(1));
-        let u_content = out_oc["messages"][2]["content"].as_array().expect("user content");
+        let out_oc = prepare_claude_request(
+            &opencode,
+            Some("opencode"),
+            None,
+            None,
+            None,
+            None,
+            &mut entropy,
+        );
+        assert_eq!(
+            out_oc["messages"][1]["content"].as_array().map(Vec::len),
+            Some(1)
+        );
+        let u_content = out_oc["messages"][2]["content"]
+            .as_array()
+            .expect("user content");
         assert_eq!(u_content[0]["type"], json!("tool_result"));
-        assert_eq!(u_content[0]["content"][0]["text"], json!("(image attached below)"));
+        assert_eq!(
+            u_content[0]["content"][0]["text"],
+            json!("(image attached below)")
+        );
         assert_eq!(u_content[1]["text"], json!("[Image from tool result tu_1]"));
         assert_eq!(u_content[2]["type"], json!("image"));
     }

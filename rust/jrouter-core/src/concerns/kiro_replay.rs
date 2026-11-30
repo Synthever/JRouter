@@ -91,18 +91,12 @@ fn prefix_user_message(message: Option<Value>, content_prefix: &str, model_id: &
         Some(v) if js_truthy(&v) => v,
         _ => json!({ "userInputMessage": { "content": "" } }),
     };
-    if !out
-        .get("userInputMessage")
-        .is_some_and(Value::is_object)
-    {
+    if !out.get("userInputMessage").is_some_and(Value::is_object) {
         if !out.is_object() {
             out = Value::Object(Map::new());
         }
         if let Some(obj) = out.as_object_mut() {
-            obj.insert(
-                "userInputMessage".to_string(),
-                json!({ "content": "" }),
-            );
+            obj.insert("userInputMessage".to_string(), json!({ "content": "" }));
         }
     }
     ensure_user_message_model_id(&mut out, model_id);
@@ -111,10 +105,7 @@ fn prefix_user_message(message: Option<Value>, content_prefix: &str, model_id: &
             .get_mut("userInputMessage")
             .and_then(Value::as_object_mut)
     {
-        let content = u
-            .get("content")
-            .and_then(Value::as_str)
-            .unwrap_or("");
+        let content = u.get("content").and_then(Value::as_str).unwrap_or("");
         let next = if content.is_empty() {
             content_prefix.to_string()
         } else {
@@ -209,10 +200,7 @@ impl KiroReplayCache {
 
     /// Port of `applyKiroSessionReplay` (`open-sse/utils/kiroSessionReplay.js`).
     pub fn apply(&mut self, input: KiroReplayInput, now_ms: u64) -> KiroReplayOutput {
-        let conv_id = input
-            .conversation_id
-            .as_deref()
-            .filter(|s| !s.is_empty());
+        let conv_id = input.conversation_id.as_deref().filter(|s| !s.is_empty());
         let key = session_key(input.connection_id.as_deref(), conv_id);
 
         let mut base_history = input.history;
@@ -385,9 +373,7 @@ mod tests {
                 content_prefix: "[Context: Current time is t1]".to_string(),
                 current_content_prefix: "[Context: Current time is t1]".to_string(),
                 history: Vec::new(),
-                current_message: Some(
-                    json!({ "userInputMessage": { "content": "frozen start" } }),
-                ),
+                current_message: Some(json!({ "userInputMessage": { "content": "frozen start" } })),
             },
             1_000,
         );
@@ -417,8 +403,7 @@ mod tests {
         assert_eq!(second.history.len(), 2);
         assert_eq!(second.history[0], frozen);
         assert_eq!(
-            second.history[1]["userInputMessage"]["userInputMessageContext"]["toolResults"][0]
-                ["toolUseId"],
+            second.history[1]["userInputMessage"]["userInputMessageContext"]["toolResults"][0]["toolUseId"],
             json!("t1")
         );
     }
