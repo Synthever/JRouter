@@ -10,6 +10,9 @@ pub struct Config {
     pub db_path: PathBuf,
     /// Origin of the Next.js app this gateway proxies unported routes to.
     pub next_upstream: String,
+    /// Shared secret for `POST /api/internal/gateway-usage`. `None` disables the
+    /// report entirely (the app also fails closed on its side).
+    pub usage_secret: Option<String>,
     pub upstream_timeout_secs: u64,
 }
 
@@ -32,6 +35,9 @@ impl Config {
             .parse()
             .map_err(|e| format!("invalid GATEWAY_BIND {bind_raw:?}: {e}"))?;
         let next_upstream = env_or("GATEWAY_NEXT_UPSTREAM", "http://127.0.0.1:20139");
+        let usage_secret = env::var("GATEWAY_INTERNAL_SECRET")
+            .ok()
+            .filter(|v| !v.trim().is_empty());
         let upstream_timeout_secs = env_or("GATEWAY_UPSTREAM_TIMEOUT_SECS", "600")
             .parse::<u64>()
             .map_err(|e| format!("invalid GATEWAY_UPSTREAM_TIMEOUT_SECS: {e}"))?;
@@ -41,6 +47,7 @@ impl Config {
             data_dir,
             db_path,
             next_upstream: next_upstream.trim_end_matches('/').to_string(),
+            usage_secret,
             upstream_timeout_secs,
         })
     }

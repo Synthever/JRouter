@@ -15,7 +15,7 @@ jrouter-core = { path = "../jrouter-core" }
 axum = { version = "0.8", features = ["http1", "tokio", "query"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
 tower = "0.5"
-reqwest = { version = "0.12", default-features = false, features = ["stream"] }
+reqwest = { version = "0.12", default-features = false, features = ["stream", "json"] }
 http = "1"
 bytes = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }

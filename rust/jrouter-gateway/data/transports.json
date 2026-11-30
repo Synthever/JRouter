@@ -1,0 +1,839 @@
+{
+  "transports": {
+    "alicode-intl": {
+      "format": "openai",
+      "url": "https://coding-intl.dashscope.aliyuncs.com/v1/chat/completions",
+      "headers": {},
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "alicode": {
+      "format": "openai",
+      "url": "https://coding.dashscope.aliyuncs.com/v1/chat/completions",
+      "headers": {},
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "assemblyai": {
+      "format": "openai",
+      "url": "https://api.assemblyai.com/v1/audio/transcriptions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "blackbox": {
+      "format": "openai",
+      "url": "https://api.blackbox.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "byteplus": {
+      "format": "openai",
+      "url": "https://ark.ap-southeast.bytepluses.com/api/coding/v3/chat/completions",
+      "headers": {},
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "cerebras": {
+      "format": "openai",
+      "url": "https://api.cerebras.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "chutes": {
+      "format": "openai",
+      "url": "https://llm.chutes.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "cline": {
+      "format": "openai",
+      "url": "https://api.cline.bot/api/v1/chat/completions",
+      "headers": {
+        "HTTP-Referer": "https://cline.bot",
+        "X-Title": "Cline"
+      },
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer",
+        "hooks": [
+          "clineHeaders"
+        ]
+      }
+    },
+    "clinepass": {
+      "format": "openai",
+      "url": "https://api.cline.bot/api/v1/chat/completions",
+      "headers": {
+        "HTTP-Referer": "https://cline.bot",
+        "X-Title": "Cline"
+      },
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer",
+        "hooks": [
+          "clineHeaders"
+        ]
+      }
+    },
+    "cloudflare-ai": {
+      "format": "openai",
+      "url": "https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "codebuddy-cn": {
+      "format": "openai",
+      "url": "https://copilot.tencent.com/v2/chat/completions",
+      "headers": {
+        "User-Agent": "CLI/2.108.1 CodeBuddy/2.108.1",
+        "X-Product": "SaaS",
+        "X-IDE-Type": "CLI",
+        "X-IDE-Name": "CLI",
+        "x-requested-with": "XMLHttpRequest",
+        "x-codebuddy-request": "1"
+      },
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer",
+        "hooks": [
+          "codebuddyHeaders"
+        ]
+      }
+    },
+    "cohere": {
+      "format": "openai",
+      "url": "https://api.cohere.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "deepgram": {
+      "format": "openai",
+      "url": "https://api.deepgram.com/v1/listen",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "deepseek": {
+      "format": "openai",
+      "url": "https://api.deepseek.com/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "featherless": {
+      "format": "openai",
+      "url": "https://api.featherless.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "fireworks": {
+      "format": "openai",
+      "url": "https://api.fireworks.ai/inference/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "github": {
+      "format": "openai",
+      "url": "https://api.githubcopilot.com/chat/completions",
+      "headers": {
+        "copilot-integration-id": "vscode-chat",
+        "editor-version": "vscode/1.110.0",
+        "editor-plugin-version": "copilot-chat/0.38.0",
+        "user-agent": "GitHubCopilotChat/0.38.0",
+        "openai-intent": "conversation-panel",
+        "x-github-api-version": "2025-04-01",
+        "x-vscode-user-agent-library-version": "electron-fetch",
+        "X-Initiator": "user",
+        "Accept": "application/json",
+        "Content-Type": "application/json"
+      },
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "gitlab": {
+      "format": "openai",
+      "url": "https://gitlab.com/api/v4/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "glm-cn": {
+      "format": "openai",
+      "url": "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions",
+      "headers": {},
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "glm": {
+      "format": "openai",
+      "url": "https://api.z.ai/api/coding/paas/v4/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "groq": {
+      "format": "openai",
+      "url": "https://api.groq.com/openai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "hyperbolic": {
+      "format": "openai",
+      "url": "https://api.hyperbolic.xyz/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "iflow": {
+      "format": "openai",
+      "url": "https://apis.iflow.cn/v1/chat/completions",
+      "headers": {
+        "User-Agent": "iFlow-Cli"
+      },
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "kilocode": {
+      "format": "openai",
+      "url": "https://api.kilo.ai/api/openrouter/chat/completions",
+      "headers": {},
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer",
+        "hooks": [
+          "kilocodeOrg"
+        ]
+      }
+    },
+    "kimchi": {
+      "format": "openai",
+      "url": "https://llm.kimchi.dev/openai/v1/chat/completions",
+      "headers": {
+        "User-Agent": "kimchi/0.1.50"
+      },
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "kimi": {
+      "format": "openai",
+      "url": "https://api.kimi.com/coding/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer",
+        "hooks": [
+          "kimiHeaders"
+        ]
+      }
+    },
+    "mimo-free": {
+      "format": "openai",
+      "url": "https://api.xiaomimimo.com/api/free-ai/openai/chat",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "minimax-cn": {
+      "format": "openai",
+      "url": "https://api.minimaxi.com/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "minimax": {
+      "format": "openai",
+      "url": "https://api.minimax.io/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "mistral": {
+      "format": "openai",
+      "url": "https://api.mistral.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "mmf": {
+      "format": "openai",
+      "url": "https://api.xiaomimimo.com/api/free-ai/openai/chat",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "nanobanana": {
+      "format": "openai",
+      "url": "https://api.nanobananaapi.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "nebius": {
+      "format": "openai",
+      "url": "https://api.studio.nebius.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "nvidia": {
+      "format": "openai",
+      "url": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "qoder-cn": {
+      "format": "openai",
+      "url": "https://gateway.qoder.com.cn/algo/api/v2/service/pro/sse/agent_chat_generation",
+      "headers": {},
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "openai": {
+      "format": "openai",
+      "url": "https://api.openai.com/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "opencode-go": {
+      "format": "openai",
+      "url": "https://opencode.ai/zen/go/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "opencode-zen": {
+      "format": "openai",
+      "url": "https://opencode.ai/zen/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "opencode": {
+      "format": "openai",
+      "url": "https://opencode.ai",
+      "headers": {
+        "x-opencode-client": "desktop"
+      },
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "openrouter": {
+      "format": "openai",
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "headers": {
+        "HTTP-Referer": "https://endpoint-proxy.local",
+        "X-Title": "Endpoint Proxy"
+      },
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "perplexity": {
+      "format": "openai",
+      "url": "https://api.perplexity.ai/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "qoder": {
+      "format": "openai",
+      "url": "https://api3.qoder.sh/algo/api/v2/service/pro/sse/agent_chat_generation",
+      "headers": {},
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "siliconflow": {
+      "format": "openai",
+      "url": "https://api.siliconflow.com/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "together": {
+      "format": "openai",
+      "url": "https://api.together.xyz/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "venice": {
+      "format": "openai",
+      "url": "https://api.venice.ai/api/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "vercel-ai-gateway": {
+      "format": "openai",
+      "url": "https://ai-gateway.vercel.sh/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "vertex-partner": {
+      "format": "openai",
+      "url": "https://aiplatform.googleapis.com",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "volcengine-ark": {
+      "format": "openai",
+      "url": "https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions",
+      "headers": {},
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "xai": {
+      "format": "openai",
+      "url": "https://api.x.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "xiaomi-mimo": {
+      "format": "openai",
+      "url": "https://api.xiaomimimo.com/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "alims-intl": {
+      "format": "openai",
+      "url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
+      "headers": {},
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "codebuddy-intl": {
+      "format": "openai",
+      "url": "https://www.codebuddy.ai/v2/chat/completions",
+      "headers": {
+        "User-Agent": "IDE/2.108.1 CodeBuddy/2.108.1",
+        "X-Product": "SaaS",
+        "X-IDE-Type": "IDE",
+        "X-IDE-Name": "IDE",
+        "x-requested-with": "XMLHttpRequest",
+        "x-codebuddy-request": "1"
+      },
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer",
+        "hooks": [
+          "codebuddyHeaders"
+        ]
+      }
+    },
+    "workbuddy": {
+      "format": "openai",
+      "url": "https://www.workbuddy.ai/v2/chat/completions",
+      "headers": {
+        "User-Agent": "IDE/2.108.1 CodeBuddy/2.108.1",
+        "X-Product": "SaaS",
+        "X-IDE-Type": "IDE",
+        "X-IDE-Name": "IDE",
+        "x-requested-with": "XMLHttpRequest",
+        "x-codebuddy-request": "1"
+      },
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer",
+        "hooks": [
+          "codebuddyHeaders"
+        ]
+      }
+    },
+    "river": {
+      "format": "openai",
+      "url": "https://api.river.ai/v1/chat/completions",
+      "headers": {},
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "zed": {
+      "format": "openai",
+      "url": "https://cloud.zed.dev/completions",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "<user_id> <access_token>"
+      }
+    },
+    "api-airforce": {
+      "format": "openai",
+      "url": "https://api.airforce/v1/chat/completions",
+      "headers": {
+        "HTTP-Referer": "https://endpoint-proxy.local",
+        "X-Title": "Endpoint Proxy"
+      },
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "baidu": {
+      "format": "openai",
+      "url": "https://qianfan.baidubce.com/v2/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "bazaarlink": {
+      "format": "openai",
+      "url": "https://bazaarlink.ai/api/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "bluesminds": {
+      "format": "openai",
+      "url": "https://api.bluesminds.com/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "kilo-gateway": {
+      "format": "openai",
+      "url": "https://api.kilo.ai/api/gateway/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "llm7": {
+      "format": "openai",
+      "url": "https://api.llm7.io/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "sambanova": {
+      "format": "openai",
+      "url": "https://api.sambanova.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "tencent": {
+      "format": "openai",
+      "url": "https://api.hunyuan.cloud.tencent.com/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "morph": {
+      "format": "openai",
+      "url": "https://api.morphllm.com/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "poolside": {
+      "format": "openai",
+      "url": "https://inference.poolside.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "tokenrouter": {
+      "format": "openai",
+      "url": "https://api.tokenrouter.com/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "alitp-intl": {
+      "format": "openai",
+      "url": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
+      "headers": {},
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "tokenharbor": {
+      "format": "openai",
+      "url": "https://tokenharbor.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "dahl": {
+      "format": "openai",
+      "url": "https://inference.dahl.global/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "atria": {
+      "format": "openai",
+      "url": "https://api.atria-asi.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "agnes": {
+      "format": "openai",
+      "url": "https://apihub.agnes-ai.com/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "bai": {
+      "format": "openai",
+      "url": "https://api.b.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "muse": {
+      "format": "openai",
+      "url": "https://api.meta.ai/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer",
+        "hooks": [
+          "museHeaders"
+        ]
+      }
+    },
+    "bedrock-xai": {
+      "format": "openai",
+      "url": "https://bedrock-runtime.{region}.amazonaws.com",
+      "headers": null,
+      "auth": {
+        "header": "aws-sigv4",
+        "scheme": "raw"
+      }
+    },
+    "nous": {
+      "format": "openai",
+      "url": "https://inference-api.nousresearch.com/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    },
+    "beatapi": {
+      "format": "openai",
+      "url": "https://api.beatapi.io/v1/chat/completions",
+      "headers": null,
+      "auth": {
+        "combined": true,
+        "header": "Authorization",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

@@ -158,4 +158,39 @@ writeFileSync(resolve(outDir, "constants.json"), `${JSON.stringify(constantsData
   console.log(`Synced gateway catalog to ${gatewayOut}`);
 }
 
+// 5. transports.json — provider transport (URL / headers / auth) for the Axum
+//    gateway's native chat path. Only the OpenAI-format transport is emitted:
+//    that is the slice the gateway serves itself, everything else stays with
+//    the Next.js executors.
+{
+  const { PROVIDERS: GATEWAY_PROVIDERS } = await import("../open-sse/config/providers.js");
+  const transports = {};
+  const DEFAULT_AUTH = { combined: true, header: "Authorization", scheme: "bearer" };
+  for (const [id, provider] of Object.entries(GATEWAY_PROVIDERS)) {
+    const candidates =
+      Array.isArray(provider.transports) && provider.transports.length
+        ? provider.transports
+        : [provider];
+    const transport = candidates.find((t) => t.format === "openai");
+    if (!transport) continue;
+    const url =
+      transport.baseUrl ||
+      (Array.isArray(transport.baseUrls) ? transport.baseUrls[0] : null);
+    if (!url) continue;
+    transports[id] = {
+      format: transport.format,
+      url,
+      headers: transport.headers || null,
+      auth: transport.auth || DEFAULT_AUTH,
+    };
+  }
+  const gatewayOut = resolve(__dirname, "../rust/jrouter-gateway/data");
+  mkdirSync(gatewayOut, { recursive: true });
+  writeFileSync(
+    resolve(gatewayOut, "transports.json"),
+    `${JSON.stringify({ transports }, null, 2)}\n`
+  );
+  console.log(`Synced ${Object.keys(transports).length} gateway transports to ${gatewayOut}`);
+}
+
 console.log(`Synced Rust static tables to ${outDir}`);

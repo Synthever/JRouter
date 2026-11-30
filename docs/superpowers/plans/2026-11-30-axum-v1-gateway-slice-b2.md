@@ -60,3 +60,34 @@ Next.js exactly as today:
 
 Non-streaming, combos, OAuth providers (Claude/Gemini/Antigravity/Codex/Kiro),
 image/audio/video endpoints, `/v1/messages`.
+
+## Result (2026-11-30)
+
+Delivered: transport table (+ drift test), planner (`route.rs`), upstream client,
+SSE framing (`sse.rs`), usage reporting, and the automatic fallback.
+
+**Live proof (test instance):** `tokenrouter/deepseek-v4.1-flash-1017-free` was
+served natively — the gateway logged
+`serving /v1/chat/completions natively provider=tokenrouter ...`, the client got
+the same text as through Node, and the request landed in `usageHistory` through
+the internal ingestion endpoint (2037 prompt / 12 completion tokens).
+
+**Fixed-cost comparison (local instant upstream, n=20, same key/model):**
+
+| Path | TTFB p50 | total p50 |
+|---|---|---|
+| Node `:20139` (full JS chat path) | 66.81 ms | 72.13 ms |
+| Gateway `:20140` (native Rust) | **44.68 ms** | **44.83 ms** |
+
+**Against a real provider the difference disappears** — with the actual
+`tokenrouter` upstream (≈1 s to first token) the two paths were
+indistinguishable (1066 ms vs 1014 ms TTFB, inside upstream noise). That is the
+expected shape: the gateway removes ~22–27 ms of fixed cost, which only matters
+when the upstream is fast or the request rate is high.
+
+**Safety rule added after measuring:** a non-2xx upstream response is *not*
+surfaced by the gateway; it falls back to the proxy so the app keeps owning
+account rotation, rate-limit retries, quota strikes and model locks.
+
+`/v1/models` parity re-verified after the change: identical (26 entries,
+11,294 B) for anonymous, owner key and invalid key.

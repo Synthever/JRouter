@@ -1,6 +1,8 @@
 use axum::body::Body;
 use axum::extract::State;
+use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode, header};
+use bytes::Bytes;
 use axum::response::{IntoResponse, Response};
 use futures_util::StreamExt;
 
@@ -27,6 +29,26 @@ fn is_hop_by_hop(name: &str) -> bool {
 /// streaming the response back so SSE and long-lived uploads behave identically.
 pub async fn forward(State(state): State<AppState>, request: Request<Body>) -> Response {
     let (parts, body) = request.into_parts();
+    let upstream_body = match axum::body::to_bytes(body, 256 * 1024 * 1024).await {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                axum::Json(crate::auth::error_body(400, &format!("Invalid request body: {e}"))),
+            )
+                .into_response();
+        }
+    };
+    forward_parts(State(state), parts, upstream_body).await
+}
+
+/// Proxy an already-buffered request. Handlers that had to read the body to
+/// decide whether to serve it natively hand it back here unchanged.
+pub async fn forward_parts(
+    State(state): State<AppState>,
+    parts: Parts,
+    upstream_body: Bytes,
+) -> Response {
     let path = parts
         .uri
         .path_and_query()
@@ -40,17 +62,8 @@ pub async fn forward(State(state): State<AppState>, request: Request<Body>) -> R
             headers.insert(name.clone(), value.clone());
         }
     }
-
-    let upstream_body = match axum::body::to_bytes(body, 256 * 1024 * 1024).await {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                axum::Json(crate::auth::error_body(400, &format!("Invalid request body: {e}"))),
-            )
-                .into_response();
-        }
-    };
+    // The buffered body replaces whatever content-length the client sent.
+    headers.remove(header::CONTENT_LENGTH);
 
     let method = reqwest::Method::from_bytes(parts.method.as_str().as_bytes())
         .unwrap_or(reqwest::Method::GET);

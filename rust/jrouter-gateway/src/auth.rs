@@ -37,14 +37,16 @@ impl ApiKey {
             .is_some_and(|list| !list.is_empty())
     }
 
-    /// Restricted keys, user-role keys and policy-scoped keys resolve through
-    /// the full JS policy engine; this slice leaves them to the Next.js app so
-    /// the two answers cannot disagree.
+    /// Restricted keys, user-role keys, policy-scoped keys and keys with a
+    /// quota resolve through the full JS policy engine; this slice leaves them
+    /// to the Next.js app so admission and accounting cannot diverge.
     pub fn needs_upstream(&self) -> bool {
         self.role == "user"
             || self.access_restricted
             || self.policy_listed("allowedModels")
             || self.policy_listed("blockedModels")
+            || self.policy.pointer("/maxTokensQuota").is_some_and(|v| !v.is_null())
+            || self.policy.pointer("/maxCostUsd").is_some_and(|v| !v.is_null())
     }
 }
 
@@ -177,6 +179,20 @@ mod tests {
         assert!(
             ApiKey {
                 policy: json!({ "allowedModels": ["openai/gpt-5.1"] }),
+                ..base.clone()
+            }
+            .needs_upstream()
+        );
+        assert!(
+            ApiKey {
+                policy: json!({ "maxTokensQuota": 1000 }),
+                ..base.clone()
+            }
+            .needs_upstream()
+        );
+        assert!(
+            !ApiKey {
+                policy: json!({ "maxTokensQuota": null, "maxCostUsd": null }),
                 ..base
             }
             .needs_upstream()

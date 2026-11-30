@@ -19,6 +19,7 @@ import { CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_SUFFIX } from "../../open-sse/config/
 import { CLAUDE_CLI_VERSION } from "../../open-sse/providers/shared.js";
 import { KIRO_AGENTIC_SYSTEM_PROMPT } from "../../open-sse/config/kiroConstants.js";
 import { AI_PROVIDERS, ALIAS_TO_ID, ID_TO_ALIAS } from "../../src/shared/constants/providers.js";
+import { PROVIDERS } from "../../open-sse/providers/index.js";
 import { PROVIDER_MODELS } from "../../open-sse/config/providerModels.js";
 
 describe("rust table sync", () => {
@@ -95,5 +96,37 @@ describe("rust table sync", () => {
     expect(committed.providerModels).toEqual(providerModels);
     expect(committed.aliasToId).toEqual(ALIAS_TO_ID);
     expect(committed.idToAlias).toEqual(ID_TO_ALIAS);
+  });
+
+  it("keeps the gateway transport table in sync with the provider registry", () => {
+    const transportsPath = new URL(
+      "../../rust/jrouter-gateway/data/transports.json",
+      import.meta.url
+    );
+    expect(existsSync(transportsPath)).toBe(true);
+    const committed = JSON.parse(readFileSync(transportsPath, "utf8")).transports;
+
+    const DEFAULT_AUTH = { combined: true, header: "Authorization", scheme: "bearer" };
+    const expected = {};
+    for (const [id, provider] of Object.entries(PROVIDERS)) {
+      const candidates =
+        Array.isArray(provider.transports) && provider.transports.length
+          ? provider.transports
+          : [provider];
+      const transport = candidates.find((t) => t.format === "openai");
+      if (!transport) continue;
+      const url =
+        transport.baseUrl ||
+        (Array.isArray(transport.baseUrls) ? transport.baseUrls[0] : null);
+      if (!url) continue;
+      expected[id] = {
+        format: transport.format,
+        url,
+        headers: transport.headers || null,
+        auth: transport.auth || DEFAULT_AUTH,
+      };
+    }
+
+    expect(committed).toEqual(expected);
   });
 });

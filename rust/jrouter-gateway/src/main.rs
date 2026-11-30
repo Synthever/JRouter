@@ -7,16 +7,19 @@
 mod auth;
 mod caps;
 mod catalog;
+mod chat;
 mod config;
 mod db;
 mod proxy;
+mod route;
+mod sse;
 
 use axum::Router;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderValue, Request, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -70,6 +73,10 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     let app = Router::new()
         .route("/healthz", get(healthz))
         .route("/v1/models", get(models).options(models_options))
+        .route(
+            "/v1/chat/completions",
+            post(chat::chat).options(chat_options),
+        )
         .fallback(proxy::forward)
         .with_state(state);
 
@@ -109,6 +116,10 @@ async fn healthz(State(state): State<AppState>) -> Response {
 
 async fn models_options() -> Response {
     proxy::preflight("GET, OPTIONS")
+}
+
+async fn chat_options() -> Response {
+    proxy::preflight("POST, OPTIONS")
 }
 
 /// Outcome of the native catalog path.
@@ -155,6 +166,17 @@ async fn models(State(state): State<AppState>, request: Request<Body>) -> Respon
             response
         }
         Decision::Upstream => proxy::forward(State(state), request).await,
+    }
+}
+
+impl AppState {
+    /// Usage reporter bound to this process's configuration.
+    pub fn ingestion(&self) -> chat::Ingestion {
+        chat::Ingestion::new(
+            &self.config.next_upstream,
+            self.config.usage_secret.clone(),
+            self.http.clone(),
+        )
     }
 }
 
