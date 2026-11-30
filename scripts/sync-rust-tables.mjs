@@ -117,4 +117,45 @@ writeFileSync(resolve(outDir, "capabilities.json"), `${JSON.stringify(capabiliti
 writeFileSync(resolve(outDir, "providers.json"), `${JSON.stringify(providersData, null, 2)}\n`);
 writeFileSync(resolve(outDir, "constants.json"), `${JSON.stringify(constantsData, null, 2)}\n`);
 
+// 4. gateway-catalog.json — static catalog tables the Axum /v1 gateway serves
+//    `/v1/models` from. Kept separate from jrouter-core so the N-API crates do
+//    not grow a dependency on the dashboard's provider registry.
+{
+  const { AI_PROVIDERS, ALIAS_TO_ID, ID_TO_ALIAS } = await import(
+    "../src/shared/constants/providers.js"
+  );
+  const { PROVIDER_MODELS: GATEWAY_PROVIDER_MODELS } = await import(
+    "../open-sse/config/providerModels.js"
+  );
+  const gatewayOut = resolve(__dirname, "../rust/jrouter-gateway/data");
+  mkdirSync(gatewayOut, { recursive: true });
+
+  const providers = {};
+  for (const [id, p] of Object.entries(AI_PROVIDERS)) {
+    providers[id] = {
+      alias: p.alias ?? null,
+      kinds:
+        Array.isArray(p.serviceKinds) && p.serviceKinds.length > 0 ? p.serviceKinds : null,
+      search: Boolean(p.searchConfig),
+      fetch: Boolean(p.fetchConfig),
+      noAuth: Boolean(p.noAuth),
+      passthrough: Boolean(p.passthroughModels),
+    };
+  }
+
+  const providerModels = {};
+  for (const [alias, models] of Object.entries(GATEWAY_PROVIDER_MODELS)) {
+    providerModels[alias] = models.map((m) => {
+      const kind = m.kind || m.type;
+      return kind ? { id: m.id, k: kind } : { id: m.id };
+    });
+  }
+
+  writeFileSync(
+    resolve(gatewayOut, "catalog.json"),
+    `${JSON.stringify({ providers, aliasToId: ALIAS_TO_ID, idToAlias: ID_TO_ALIAS, providerModels })}\n`
+  );
+  console.log(`Synced gateway catalog to ${gatewayOut}`);
+}
+
 console.log(`Synced Rust static tables to ${outDir}`);

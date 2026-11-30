@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["jrouter-core", "translator-rs"]
+members = ["jrouter-core", "translator-rs", "jrouter-gateway"]
 exclude = ["match-pattern-rs", "staticcapabilities-rs"]
 
 [profile.release]

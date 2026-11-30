@@ -1,0 +1,30 @@
+[package]
+name = "jrouter-gateway"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Axum /v1 inference gateway for JRouter, backed by jrouter-core"
+
+[[bin]]
+name = "jrouter-gateway"
+path = "src/main.rs"
+
+[dependencies]
+jrouter-core = { path = "../jrouter-core" }
+
+axum = { version = "0.8", features = ["http1", "tokio", "query"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+tower = "0.5"
+reqwest = { version = "0.12", default-features = false, features = ["stream"] }
+http = "1"
+bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+url = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

@@ -18,6 +18,8 @@ import {
 import { CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_SUFFIX } from "../../open-sse/config/appConstants.js";
 import { CLAUDE_CLI_VERSION } from "../../open-sse/providers/shared.js";
 import { KIRO_AGENTIC_SYSTEM_PROMPT } from "../../open-sse/config/kiroConstants.js";
+import { AI_PROVIDERS, ALIAS_TO_ID, ID_TO_ALIAS } from "../../src/shared/constants/providers.js";
+import { PROVIDER_MODELS } from "../../open-sse/config/providerModels.js";
 
 describe("rust table sync", () => {
   it("keeps jrouter-core embedded data in sync with JS tables", () => {
@@ -59,5 +61,39 @@ describe("rust table sync", () => {
     expect(constants.CLAUDE_TOOL_SUFFIX).toBe(CLAUDE_TOOL_SUFFIX);
     expect(constants.CLAUDE_CLI_VERSION).toBe(CLAUDE_CLI_VERSION);
     expect(constants.KIRO_CONSTANTS.KIRO_AGENTIC_SYSTEM_PROMPT).toBe(KIRO_AGENTIC_SYSTEM_PROMPT);
+  });
+
+  it("keeps the Axum gateway catalog in sync with the provider registries", () => {
+    const catalogPath = new URL(
+      "../../rust/jrouter-gateway/data/catalog.json",
+      import.meta.url
+    );
+    expect(existsSync(catalogPath)).toBe(true);
+    const committed = JSON.parse(readFileSync(catalogPath, "utf8"));
+
+    const providers = {};
+    for (const [id, p] of Object.entries(AI_PROVIDERS)) {
+      providers[id] = {
+        alias: p.alias ?? null,
+        kinds:
+          Array.isArray(p.serviceKinds) && p.serviceKinds.length > 0 ? p.serviceKinds : null,
+        search: Boolean(p.searchConfig),
+        fetch: Boolean(p.fetchConfig),
+        noAuth: Boolean(p.noAuth),
+        passthrough: Boolean(p.passthroughModels),
+      };
+    }
+    const providerModels = {};
+    for (const [alias, models] of Object.entries(PROVIDER_MODELS)) {
+      providerModels[alias] = models.map((m) => {
+        const kind = m.kind || m.type;
+        return kind ? { id: m.id, k: kind } : { id: m.id };
+      });
+    }
+
+    expect(committed.providers).toEqual(providers);
+    expect(committed.providerModels).toEqual(providerModels);
+    expect(committed.aliasToId).toEqual(ALIAS_TO_ID);
+    expect(committed.idToAlias).toEqual(ID_TO_ALIAS);
   });
 });
