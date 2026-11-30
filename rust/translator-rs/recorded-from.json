@@ -2,8 +2,8 @@
   "unit": "open-sse/translator/translatorHot.js",
   "files": 1,
   "fingerprint": "d701dfb016f2046d",
-  "cases": 412,
-  "cases_hash": "0dd75decf22ae37f",
+  "cases": 414,
+  "cases_hash": "0728e17f34f26df1",
   "coverage": {
     "lines": 22890,
     "reached": 14933,

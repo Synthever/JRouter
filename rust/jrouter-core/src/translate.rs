@@ -340,6 +340,15 @@ pub fn translate_request_hot(input: TranslateHotInput) -> Option<TranslateHotOut
     translate_request_hot_with_stores(input, &mut session_store, &mut replay_cache)
 }
 
+/// Clear all Kiro session replay cache state held by `jrouter-core`.
+pub fn clear_translate_kiro_replay_cache() {
+    global_replay_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
+    crate::concerns::kiro_replay::clear_kiro_session_replay_store();
+}
+
 /// Orchestrate the full request translation pipeline with caller-supplied stores.
 /// Returns `None` when `(source_format, target_format)` is outside the hot pair matrix.
 pub fn translate_request_hot_with_stores(
@@ -411,7 +420,7 @@ pub fn translate_request_hot_with_stores(
         } else {
             if input.source_format != "openai" && input.source_format == "claude" {
                 result = claude_to_openai_request(&input.model, &result, stream);
-                if input.capture_openai_intermediate {
+                if input.capture_openai_intermediate && input.target_format != "openai" {
                     openai_intermediate = Some(result.clone());
                 }
             }
@@ -442,7 +451,9 @@ pub fn translate_request_hot_with_stores(
         }
     }
 
-    let attached_tool_name_map = input.source_format != "claude" && input.target_format == "claude";
+    let attached_tool_name_map = input.source_format != "claude"
+        && input.target_format == "claude"
+        && !tool_name_entries.is_empty();
     if attached_tool_name_map && let Some(obj) = result.as_object_mut() {
         obj.insert(
             "_toolNameMap".to_string(),
@@ -730,7 +741,14 @@ mod tests {
                     { "name": "my.tool/run", "description": "Run", "input_schema": { "type": "object", "properties": {} } }
                 ],
                 "messages": [
-                    { "role": "user", "content": "hello" }
+                    { "role": "user", "content": "hello" },
+                    {
+                        "role": "assistant",
+                        "content": [
+                            { "type": "tool_use", "id": "tu_unanswered", "name": "my.tool/run", "input": {} }
+                        ]
+                    },
+                    { "role": "user", "content": "continue" }
                 ]
             }),
             entropy: Some(seeded_entropy()),
@@ -751,11 +769,176 @@ mod tests {
         // applyThinking must NOT add top-level `thinking` on Kiro payload
         assert!(out.body.get("thinking").is_none());
         assert!(out.body.get("systemPrompt").is_none());
-        let content =
-            out.body["conversationState"]["currentMessage"]["userInputMessage"]["content"]
+        // fixMissingToolResponses must NOT run for Kiro; kiro_conversation canonicalizer folds
+        // the unanswered tool_use into assistant text rather than pairing a synthetic tool_result.
+        let serialized = serde_json::to_string(&out.body).unwrap_or_default();
+        assert!(!serialized.contains("[No response received]"));
+        assert!(!serialized.contains("\"toolResults\""));
+        assert!(serialized.contains("my_tool_run"));
+        let hist0_content =
+            out.body["conversationState"]["history"][0]["userInputMessage"]["content"]
                 .as_str()
                 .unwrap_or("");
-        assert!(content.contains("<max_thinking_length>2048</max_thinking_length>"));
+        assert!(hist0_content.contains("<max_thinking_length>2048</max_thinking_length>"));
+    }
+
+    #[test]
+    fn openai_to_kiro_skips_apply_thinking_and_fix_missing() {
+        let mut ss = SessionStore::new();
+        let mut rc = KiroReplayCache::new();
+        let input = TranslateHotInput {
+            source_format: "openai".to_string(),
+            target_format: "kiro".to_string(),
+            model: "claude-sonnet-5-thinking".to_string(),
+            provider: Some("kiro".to_string()),
+            connection_id: Some("conn-o2k".to_string()),
+            credentials: Some(TranslateHotCredentials {
+                raw_headers: Some(json!({ "x-session-id": "sess-o2k-1" })),
+                connection_id: Some("conn-o2k".to_string()),
+                ..Default::default()
+            }),
+            body: json!({
+                "reasoning_effort": "high",
+                "messages": [
+                    { "role": "user", "content": "start" },
+                    {
+                        "role": "assistant",
+                        "tool_calls": [
+                            { "id": "call_orphan", "type": "function", "function": { "name": "ping", "arguments": "{}" } }
+                        ]
+                    },
+                    { "role": "user", "content": "next" }
+                ]
+            }),
+            entropy: Some(seeded_entropy()),
+            ..Default::default()
+        };
+
+        let out = translate_request_hot_with_stores(input, &mut ss, &mut rc).expect("hot");
+        assert!(out.body.get("thinking").is_none());
+        assert!(out.body.get("reasoning_effort").is_none());
+        let serialized = serde_json::to_string(&out.body).unwrap_or_default();
+        assert!(!serialized.contains("[No response received]"));
+        // If fixMissingToolResponses had run, it would have injected role:"tool" and paired call_orphan
+        // into toolResults; skipping it lets Kiro canonicalize fold the orphan into assistant text.
+        assert!(!serialized.contains("\"toolResults\""));
+        assert!(serialized.contains("<thinking_mode>enabled</thinking_mode>"));
+    }
+
+    #[test]
+    fn direct_claude_to_openai_does_not_capture_openai_intermediate() {
+        let mut ss = SessionStore::new();
+        let mut rc = KiroReplayCache::new();
+        let input = TranslateHotInput {
+            source_format: "claude".to_string(),
+            target_format: "openai".to_string(),
+            model: "gpt-5.1".to_string(),
+            capture_openai_intermediate: true,
+            body: json!({
+                "max_tokens": 512,
+                "messages": [{ "role": "user", "content": "hello" }]
+            }),
+            entropy: Some(seeded_entropy()),
+            ..Default::default()
+        };
+
+        let out = translate_request_hot_with_stores(input, &mut ss, &mut rc).expect("hot");
+        assert!(out.openai_intermediate.is_none());
+        assert_eq!(out.body["model"], json!("gpt-5.1"));
+    }
+
+    #[test]
+    fn openai_to_claude_oauth_without_tools_omits_tool_name_map_from_cch() {
+        let mut ss = SessionStore::new();
+        let mut rc = KiroReplayCache::new();
+        let input = TranslateHotInput {
+            source_format: "openai".to_string(),
+            target_format: "claude".to_string(),
+            model: "claude-opus-4-6".to_string(),
+            provider: Some("claude".to_string()),
+            credentials: Some(TranslateHotCredentials {
+                access_token: Some("sk-ant-oat01-token".to_string()),
+                raw_headers: Some(
+                    json!({ "x-claude-code-session-id": "11111111-2222-3333-4444-555555555555" }),
+                ),
+                ..Default::default()
+            }),
+            body: json!({
+                "max_tokens": 1024,
+                "messages": [{ "role": "user", "content": "hello" }]
+            }),
+            entropy: Some(seeded_entropy()),
+            ..Default::default()
+        };
+
+        let out = translate_request_hot_with_stores(input, &mut ss, &mut rc).expect("hot");
+        assert!(out.tool_name_entries.is_empty());
+        // Verify billing header cch was computed WITHOUT _toolNameMap in the hashed payload
+        let mut body_without_cloaking = out.body.clone();
+        if let Some(obj) = body_without_cloaking.as_object_mut() {
+            if let Some(Value::Array(sys)) = obj.get_mut("system")
+                && !sys.is_empty()
+            {
+                sys.remove(0);
+            }
+            obj.remove("metadata");
+        }
+        let mut expected_entropy = seeded_entropy();
+        let expected_billing = crate::formats::claude::generate_billing_header(
+            &body_without_cloaking,
+            &mut expected_entropy,
+        );
+        assert_eq!(
+            out.body["system"][0]["text"],
+            Value::String(expected_billing)
+        );
+    }
+
+    #[test]
+    fn global_translate_stores_share_and_clear_kiro_replay_cache() {
+        clear_translate_kiro_replay_cache();
+        let make_turn = |user_text: &str, now_iso: &str| {
+            let mut e = seeded_entropy();
+            e.now_iso = Some(now_iso.to_string());
+            TranslateHotInput {
+                source_format: "openai".to_string(),
+                target_format: "kiro".to_string(),
+                model: "claude-sonnet-4.5".to_string(),
+                provider: Some("kiro".to_string()),
+                connection_id: Some("conn-global-replay".to_string()),
+                credentials: Some(TranslateHotCredentials {
+                    raw_headers: Some(json!({ "x-session-id": "global-replay-1" })),
+                    connection_id: Some("conn-global-replay".to_string()),
+                    ..Default::default()
+                }),
+                body: json!({
+                    "messages": [
+                        { "role": "user", "content": user_text },
+                        { "role": "assistant", "content": "ack" },
+                        { "role": "user", "content": "follow-up" }
+                    ]
+                }),
+                entropy: Some(e),
+                ..Default::default()
+            }
+        };
+
+        let t1 = translate_request_hot(make_turn("original msg0", "2026-11-30T10:00:00.000Z"))
+            .expect("t1");
+        let t2 = translate_request_hot(make_turn("mutated msg0", "2026-11-30T11:00:00.000Z"))
+            .expect("t2");
+        let h0_t1 = t1.body["conversationState"]["history"][0].clone();
+        let h0_t2 = t2.body["conversationState"]["history"][0].clone();
+        assert_eq!(h0_t2, h0_t1, "second turn should replay frozen msg0");
+
+        clear_translate_kiro_replay_cache();
+        let t3 = translate_request_hot(make_turn("mutated msg0", "2026-11-30T12:00:00.000Z"))
+            .expect("t3");
+        let h0_t3 = t3.body["conversationState"]["history"][0].clone();
+        assert_ne!(
+            h0_t3, h0_t1,
+            "after clear, msg0 must not replay stale cache"
+        );
     }
 
     #[test]

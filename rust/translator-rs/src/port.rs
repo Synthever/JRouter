@@ -5,27 +5,16 @@
 
 use crate::js::is_undefined;
 use jrouter_core::capabilities::RuntimeCapOverrides;
-use jrouter_core::concerns::kiro_replay::{KiroReplayCache, clear_kiro_session_replay_store};
 use jrouter_core::formats::gemini::clean_json_schema_for_antigravity;
-use jrouter_core::session::SessionStore;
 use jrouter_core::thinking::{
     ThinkingConfig, apply_thinking_with_overrides, capture_thinking, extract_thinking,
     parse_suffix, strip_thinking_suffix,
 };
-use jrouter_core::translate::{TranslateHotInput, is_hot_pair, translate_request_hot_with_stores};
+use jrouter_core::translate::{
+    TranslateHotInput, clear_translate_kiro_replay_cache, is_hot_pair,
+    translate_request_hot as core_translate_request_hot,
+};
 use serde_json::{Value, json};
-use std::sync::{Mutex, OnceLock};
-
-static SESSION_STORE: OnceLock<Mutex<SessionStore>> = OnceLock::new();
-static REPLAY_CACHE: OnceLock<Mutex<KiroReplayCache>> = OnceLock::new();
-
-fn session_store() -> &'static Mutex<SessionStore> {
-    SESSION_STORE.get_or_init(|| Mutex::new(SessionStore::new()))
-}
-
-fn replay_cache() -> &'static Mutex<KiroReplayCache> {
-    REPLAY_CACHE.get_or_init(|| Mutex::new(KiroReplayCache::new()))
-}
 
 fn is_falsy(v: &Value) -> bool {
     match v {
@@ -191,11 +180,7 @@ pub fn clean_json_schema_for_antigravity_hot(mut schema: Value) -> Result<Value,
 
 /// Port of `clearKiroReplayCacheHot` (`open-sse/translator/translatorHot.js`).
 pub fn clear_kiro_replay_cache_hot() -> Result<Value, String> {
-    {
-        let mut cache = replay_cache().lock().unwrap_or_else(|e| e.into_inner());
-        cache.clear();
-    }
-    clear_kiro_session_replay_store();
+    clear_translate_kiro_replay_cache();
     Ok(Value::Bool(true))
 }
 
@@ -220,9 +205,7 @@ pub fn translate_request_hot(mut input: Value) -> Result<Value, String> {
     let parsed: TranslateHotInput =
         serde_json::from_value(input).map_err(|e| format!("TypeError: {e}"))?;
 
-    let mut sessions = session_store().lock().unwrap_or_else(|e| e.into_inner());
-    let mut replay = replay_cache().lock().unwrap_or_else(|e| e.into_inner());
-    match translate_request_hot_with_stores(parsed, &mut sessions, &mut replay) {
+    match core_translate_request_hot(parsed) {
         Some(out) => serde_json::to_value(out).map_err(|e| e.to_string()),
         None => Ok(Value::Null),
     }
