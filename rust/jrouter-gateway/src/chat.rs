@@ -102,6 +102,11 @@ fn decide(state: &AppState, presented: Option<&str>, raw_body: &[u8]) -> Option<
     if record.needs_upstream() {
         return None;
     }
+    // Serving without a usage sink would silently under-report every request.
+    if state.config.usage_secret.is_none() {
+        tracing::debug!("usage ingestion is not configured; keeping chat on the app server");
+        return None;
+    }
 
     let model = body.get("model").and_then(Value::as_str)?;
     let stream = body.get("stream").and_then(Value::as_bool).unwrap_or(false);
