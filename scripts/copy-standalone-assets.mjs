@@ -48,6 +48,24 @@ export function copyStandaloneAssets({ projectRoot = process.cwd(), distDir = pr
     cpSync(transportSource, transportDestination, { force: true });
     console.log(`[standalone-assets] Copied opencode transport sidecar to ${transportDestination}`);
   }
+
+  // Ship compiled Rust N-API crates into standalone so webpack server bundles
+  // load native addons instead of falling back to JS.
+  for (const crate of ["match-pattern-rs", "staticcapabilities-rs"]) {
+    const crateSrc = resolve(projectRoot, "rust", crate);
+    const crateDst = resolve(standaloneDir, "rust", crate);
+    const cjsSrc = resolve(crateSrc, "index.cjs");
+    if (existsSync(cjsSrc)) {
+      mkdirSync(crateDst, { recursive: true });
+      cpSync(cjsSrc, resolve(crateDst, "index.cjs"), { force: true });
+      const nodeName = `${crate.replace(/-/g, "_")}.node`;
+      const nodeSrc = resolve(crateSrc, nodeName);
+      if (existsSync(nodeSrc)) {
+        cpSync(nodeSrc, resolve(crateDst, nodeName), { force: true });
+      }
+      console.log(`[standalone-assets] Copied rust crate ${crate} to ${crateDst}`);
+    }
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(dirname(fileURLToPath(import.meta.url)), "copy-standalone-assets.mjs")) {

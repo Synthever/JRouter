@@ -1,0 +1,37 @@
+{
+  "unit": "open-sse/providers/staticCapabilities.js",
+  "files": 1,
+  "fingerprint": "4a0a5b6215a5b460",
+  "cases": 939,
+  "cases_hash": "9e7a2dddf5ac5d14",
+  "coverage": {
+    "lines": 1150,
+    "reached": 1095,
+    "files": [
+      {
+        "file": "open-sse/providers/capabilitiesData.js",
+        "lines": 559,
+        "reached": 559,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/pricing.js",
+        "lines": 467,
+        "reached": 413,
+        "missed": "29-32, 416-418, 432, 434-437, 439-440, 442-445, 447-452, 454-455, 462-463, 471-473, 482, 484, 486-491, 493, 495-497, 499-500, 502-505, 507-509, 511-512"
+      },
+      {
+        "file": "open-sse/providers/staticCapabilities.js",
+        "lines": 86,
+        "reached": 85,
+        "missed": "75"
+      },
+      {
+        "file": "open-sse/providers/visionPatterns.js",
+        "lines": 38,
+        "reached": 38,
+        "missed": ""
+      }
+    ]
+  }
+}

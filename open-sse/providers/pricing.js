@@ -1,3 +1,9 @@
+// >>> rust-anything: match-pattern-rs is on. `rust-anything disable ../../rust/match-pattern-rs` removes this block.
+// @ts-ignore
+const __rustAnything_match_pattern_rs = ((p) => p && p.env.RUST_ANYTHING_MODE !== 'old' && p.env.RUST_ANYTHING_UNIT_MATCH_PATTERN !== 'original' && (() => { try { const m = p.getBuiltinModule('node:module'); const path = p.getBuiltinModule('node:path'); const at = import.meta.dirname ? path.join(import.meta.dirname, "../../rust/match-pattern-rs/index.cjs") : path.join(p.cwd(), "rust/match-pattern-rs/index.cjs"); return m.createRequire(at)(at) } catch (e) { if (p.env.RUST_ANYTHING_MODE === 'new') throw e } })())(globalThis.process)
+// @ts-ignore
+if (__rustAnything_match_pattern_rs) { matchPattern = __rustAnything_match_pattern_rs.matchPattern }
+// <<< rust-anything: match-pattern-rs
 // Pricing rates for AI models — all rates in $/1M tokens
 //
 // Fallback order (first match wins):

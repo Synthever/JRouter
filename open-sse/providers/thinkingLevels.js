@@ -1,7 +1,7 @@
 // Resolve valid thinking levels per model — drives UI level picker (suffix "model(level)").
 // Reuses capabilities.js (thinkingFormat/canDisable) so this file only maps format→levels (DRY).
 import { getCapabilitiesForModel } from "./capabilities.js";
-import { matchPattern } from "./pricing.js";
+import { matchThinkingPattern } from "./staticCapabilities.js";
 import { resolveKiroEffortPath } from "../config/kiroConstants.js";
 import { getProviderModels } from "../config/providerModels.js";
 
@@ -35,69 +35,6 @@ const FORMAT_LEVELS = {
   nous: L.base,
 };
 
-const CODEX_GPT_5_6_LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
-
-// Opus/Sonnet 4.6 lack xhigh (Anthropic + Kiro docs) — keep the 4-level+max set.
-const CLAUDE_NO_XHIGH = ["none", "low", "medium", "high", "max"];
-
-const AG_CLAUDE_5_5_LEVELS = ["low", "medium", "high", "max"];
-
-// Model-name pattern overrides (glob, first match wins) — more precise than format default.
-const PATTERN_THINKING = [
-  // Gemini 4 Neon & Hydrogen support xhigh in addition to low/medium/high (no minimal/none).
-  { pattern: "*gemini-4-neon*", levels: ["low", "medium", "high", "xhigh"] },
-  { pattern: "*gemini-4-hydrogen*", levels: ["low", "medium", "high", "xhigh"] },
-  // Gemini 4 (Argon, Carbon) rejects "minimal" with 400 — LOW is the floor; cannot disable thinking.
-  { pattern: "*gemini-4*", levels: ["low", "medium", "high"] },
-  // Antigravity Claude 5.5 supports low, medium, high, max (no xhigh, no none).
-  { provider: "antigravity", pattern: "*claude*sonnet-5-5*", levels: AG_CLAUDE_5_5_LEVELS },
-  { provider: "antigravity", pattern: "*claude*sonnet-5.5*", levels: AG_CLAUDE_5_5_LEVELS },
-  { provider: "antigravity", pattern: "*claude*opus-5-5*", levels: AG_CLAUDE_5_5_LEVELS },
-  { provider: "antigravity", pattern: "*claude*opus-5.5*", levels: AG_CLAUDE_5_5_LEVELS },
-  { pattern: "*claude*4.6*", levels: CLAUDE_NO_XHIGH },
-  { pattern: "*claude*4-6*", levels: CLAUDE_NO_XHIGH },
-  { provider: "codex", pattern: "*gpt-6*", levels: CODEX_GPT_5_6_LEVELS },
-  { provider: "codex", pattern: "*gpt-5.6-sol*", levels: [...CODEX_GPT_5_6_LEVELS, "ultra"] },
-  { provider: "codex", pattern: "*gpt-5.6-terra*", levels: [...CODEX_GPT_5_6_LEVELS, "ultra"] },
-  { provider: "codex", pattern: "*gpt-5.6-luna*", levels: CODEX_GPT_5_6_LEVELS },
-  { pattern: "*codex*", levels: ["low", "medium", "high", "xhigh"] }, // codex cannot disable thinking
-  { pattern: "*mimo*v2.6*", levels: ["none", "low", "medium", "high", "xhigh"] },
-  // mimo-v2.5-pro on opencode-go rejects reasoning_effort "max" (probed live); v2.5 accepts it.
-  { pattern: "*mimo*v2.5-pro*", levels: ["none", "low", "medium", "high", "xhigh"] },
-  // DeepSeek v4.* (Alibaba MaaS, probed live): effort low|medium|high|xhigh|max
-  // all 200 via output_config.effort; "none" is a 400 on the anthropic route
-  // (disable thinking instead). none kept for the picker = disable.
-  // ⚠️ The codebuddy-cn exact ids below MUST stay above this unqualified glob —
-  // PATTERN_THINKING is first-match-wins, so a later provider-qualified entry
-  // would never fire for dotted ids like deepseek-v4.1-flash.
-  { provider: "codebuddy-cn", pattern: "deepseek-v4-pro",     levels: ["low", "high", "xhigh"] },
-  { provider: "codebuddy-cn", pattern: "deepseek-v4.1-flash", levels: ["low", "high", "max"] },
-  { pattern: "*deepseek-v4.*", levels: ["none", "low", "medium", "high", "xhigh", "max"] },
-  // codebuddy-cn per-model effort sets — the server's product-config payload
-  // publishes `reasoning.supportedEfforts` per model. NOTE: the chat endpoint
-  // accepts any level you send (probed none/minimal/low/medium/high/xhigh/max
-  // → all 200), but values outside a model's supportedEfforts are silently
-  // clamped, so the declared set stays authoritative for the picker. Models
-  // that publish no supportedEfforts (glm-5.1 / kimi-k3-1 / minimax-m3)
-  // fall through to the openai format default.
-  { provider: "codebuddy-cn", pattern: "glm-5.3",      levels: ["low", "high", "max"] },
-  { provider: "codebuddy-cn", pattern: "glm-5.3-flash", levels: ["low", "high", "max"] },
-  { provider: "codebuddy-cn", pattern: "glm-5.2",      levels: ["high", "xhigh"] },
-  { provider: "codebuddy-cn", pattern: "kimi-k2.8-preview",  levels: ["low", "medium", "high"] },
-  { provider: "codebuddy-cn", pattern: "hy3",          levels: ["low", "high"] },
-  { provider: "codebuddy-cn", pattern: "hy4-preview",  levels: ["high"] },
-  // codebuddy-intl rides the same gateway catalog, so its deepseek levels match.
-  { provider: "codebuddy-intl", pattern: "deepseek-v4*", levels: ["low", "high", "xhigh"] },
-  // MiniMax Code (mcode) — adaptive effort via output_config.effort. M3.1
-  // always thinks (no none); M3 is switchable with none/high only, per the
-  // magpie static catalog. M2.7 pair falls through to the claude-adaptive
-  // set minus none (canDisable: false).
-  { provider: "minimax-code", pattern: "MiniMax-M3.1*", levels: ["low", "medium", "high", "xhigh", "max"] },
-  { provider: "minimax-code", pattern: "MiniMax-M3", levels: ["none", "high"] },
-  { provider: "minimax-code-global", pattern: "MiniMax-M3.1*", levels: ["low", "medium", "high", "xhigh", "max"] },
-  { provider: "minimax-code-global", pattern: "MiniMax-M3", levels: ["none", "high"] },
-];
-
 // Returns valid thinking levels for a model, or null when the model has no reasoning.
 export function getThinkingLevels(provider, model) {
   const normalizedProvider = provider === "ag" ? "antigravity" : provider;
@@ -108,10 +45,8 @@ export function getThinkingLevels(provider, model) {
   const modelLevels = normalizedProvider === "codex"
     ? getProviderModels("cx").find((entry) => entry.id === baseId)?.thinkingLevels
     : null;
-  const hit = PATTERN_THINKING.find((entry) =>
-    (!entry.provider || entry.provider === normalizedProvider) && matchPattern(entry.pattern, model)
-  );
-  let levels = modelLevels || hit?.levels || FORMAT_LEVELS[caps.thinkingFormat] || L.base;
+  const matchedLevels = matchThinkingPattern(normalizedProvider, model);
+  let levels = modelLevels || matchedLevels || FORMAT_LEVELS[caps.thinkingFormat] || L.base;
   if (caps.thinkingCanDisable === false) levels = levels.filter((l) => l !== "none");
   return levels;
 }

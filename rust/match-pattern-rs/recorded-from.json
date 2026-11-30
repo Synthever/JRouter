@@ -1,0 +1,19 @@
+{
+  "unit": "open-sse/providers/pricing.js",
+  "files": 1,
+  "fingerprint": "505d67c792729e60",
+  "cases": 127,
+  "cases_hash": "825d94c9ab8e3a2c",
+  "coverage": {
+    "lines": 467,
+    "reached": 416,
+    "files": [
+      {
+        "file": "open-sse/providers/pricing.js",
+        "lines": 467,
+        "reached": 416,
+        "missed": "29-32, 432, 434-437, 439-440, 442-445, 447-452, 454-455, 462-463, 471-473, 482, 484, 486-491, 493, 495-497, 499-500, 502-505, 507-509, 511-512"
+      }
+    ]
+  }
+}
