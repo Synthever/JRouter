@@ -1,0 +1,120 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  DEFAULT_CAPABILITIES,
+  MODEL_CAPABILITIES,
+  PROVIDER_CAPABILITIES,
+  PATTERN_CAPABILITIES,
+  COMMANDCODE_TEXT_ONLY,
+  PATTERN_THINKING,
+} from "../open-sse/providers/capabilitiesData.js";
+import { PROVIDERS } from "../open-sse/providers/index.js";
+import { getProviderModels } from "../open-sse/config/providerModels.js";
+import {
+  KIRO_AGENTIC_SUFFIX,
+  KIRO_THINKING_SUFFIX,
+  KIRO_TOOL_NAME_MAX_LENGTH,
+  KIRO_TOOL_DESCRIPTION_MAX_LENGTH,
+  KIRO_TOOL_ID_MAX_LENGTH,
+  KIRO_CODEWHISPERER_TARGET,
+  KIRO_DEFAULT_PROFILE_ARNS,
+  KIRO_DEFAULT_PROFILE_ARN,
+  KIRO_THINKING_BUDGET_DEFAULT,
+  KIRO_AGENTIC_SYSTEM_PROMPT,
+} from "../open-sse/config/kiroConstants.js";
+import {
+  DEFAULT_THINKING_CLAUDE_SIGNATURE,
+  DEFAULT_THINKING_AG_SIGNATURE,
+  DEFAULT_THINKING_GEMINI_CLI_SIGNATURE,
+  DEFAULT_THINKING_VERTEX_SIGNATURE,
+  DEFAULT_THINKING_TEXT,
+} from "../open-sse/config/defaultThinkingSignature.js";
+import {
+  CLAUDE_SYSTEM_PROMPT,
+  CLAUDE_TOOL_SUFFIX,
+  CC_DEFAULT_TOOLS,
+} from "../open-sse/config/appConstants.js";
+import { CLAUDE_CLI_VERSION } from "../open-sse/providers/shared.js";
+import { cloakClaudeTools } from "../open-sse/utils/claudeCloaking.js";
+import { EFFORT_LEVELS, LEVEL_TO_BUDGET } from "../open-sse/translator/concerns/thinking.js";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const outDir = resolve(__dirname, "../rust/jrouter-core/data");
+mkdirSync(outDir, { recursive: true });
+
+// 1. capabilities.json
+const capabilitiesData = {
+  DEFAULT_CAPABILITIES,
+  MODEL_CAPABILITIES,
+  PROVIDER_CAPABILITIES,
+  PATTERN_CAPABILITIES,
+  COMMANDCODE_TEXT_ONLY: [...COMMANDCODE_TEXT_ONLY],
+  PATTERN_THINKING,
+};
+
+// 2. providers.json
+const thinkingFormat = {};
+const preserveCacheControl = {};
+const cloakToolsOnOAuth = {};
+
+for (const [id, p] of Object.entries(PROVIDERS)) {
+  thinkingFormat[id] = p?.thinkingFormat ?? null;
+  preserveCacheControl[id] = !!p?.quirks?.preserveCacheControl;
+  cloakToolsOnOAuth[id] = !!p?.quirks?.cloakToolsOnOAuth;
+}
+
+const codexModelThinkingLevels = {};
+for (const entry of getProviderModels("cx")) {
+  if (entry?.id && Array.isArray(entry.thinkingLevels)) {
+    codexModelThinkingLevels[entry.id] = entry.thinkingLevels;
+  }
+}
+
+const providersData = {
+  thinkingFormat,
+  preserveCacheControl,
+  cloakToolsOnOAuth,
+  codexModelThinkingLevels,
+};
+
+// 3. constants.json
+// Extract CC_DECOY_TOOLS directly from cloakClaudeTools so there is zero drift.
+const probeCloak = cloakClaudeTools({
+  tools: [{ name: "__probe", input_schema: { type: "object", properties: {} } }],
+});
+const CC_DECOY_TOOLS = (probeCloak.body?.tools || []).slice(1);
+
+const constantsData = {
+  DEFAULT_THINKING_CLAUDE_SIGNATURE,
+  DEFAULT_THINKING_AG_SIGNATURE,
+  DEFAULT_THINKING_GEMINI_CLI_SIGNATURE,
+  DEFAULT_THINKING_VERTEX_SIGNATURE,
+  DEFAULT_THINKING_TEXT,
+  CLAUDE_SYSTEM_PROMPT,
+  CLAUDE_TOOL_SUFFIX,
+  CC_DEFAULT_TOOLS: [...CC_DEFAULT_TOOLS],
+  CC_DECOY_TOOLS,
+  CLAUDE_CLI_VERSION,
+  EFFORT_LEVELS,
+  LEVEL_TO_BUDGET,
+  KIRO_CONSTANTS: {
+    KIRO_AGENTIC_SUFFIX,
+    KIRO_THINKING_SUFFIX,
+    KIRO_TOOL_NAME_MAX_LENGTH,
+    KIRO_TOOL_DESCRIPTION_MAX_LENGTH,
+    KIRO_TOOL_ID_MAX_LENGTH,
+    KIRO_CODEWHISPERER_TARGET,
+    KIRO_DEFAULT_PROFILE_ARNS,
+    KIRO_DEFAULT_PROFILE_ARN,
+    KIRO_THINKING_BUDGET_DEFAULT,
+    KIRO_AGENTIC_SYSTEM_PROMPT,
+  },
+};
+
+writeFileSync(resolve(outDir, "capabilities.json"), `${JSON.stringify(capabilitiesData, null, 2)}\n`);
+writeFileSync(resolve(outDir, "providers.json"), `${JSON.stringify(providersData, null, 2)}\n`);
+writeFileSync(resolve(outDir, "constants.json"), `${JSON.stringify(constantsData, null, 2)}\n`);
+
+console.log(`Synced Rust static tables to ${outDir}`);

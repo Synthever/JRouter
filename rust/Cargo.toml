@@ -1,0 +1,4 @@
+[workspace]
+resolver = "2"
+members = ["jrouter-core"]
+exclude = ["match-pattern-rs", "staticcapabilities-rs"]
