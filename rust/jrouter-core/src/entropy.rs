@@ -45,6 +45,19 @@ impl RequestEntropy {
         format_system_time_iso(SystemTime::now())
     }
 
+    /// Epoch milliseconds matching JS `Date.now()`, deterministic when `now_iso` is set.
+    pub fn now_millis(&self) -> u64 {
+        if let Some(ref iso) = self.now_iso
+            && let Some(ms) = parse_iso_millis(iso)
+        {
+            return ms;
+        }
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64
+    }
+
     /// Generate `hex_len` lowercase hex characters (deterministic when `random_hex` or `uuid_seed` is set).
     pub fn next_random_hex(&mut self, hex_len: usize) -> String {
         if hex_len == 0 {
@@ -116,6 +129,67 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (year, m as u32, d as u32)
 }
 
+// Inverse of civil_from_days: days since 1970-01-01.
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let y = year - if month <= 2 { 1 } else { 0 };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn parse_iso_millis(iso: &str) -> Option<u64> {
+    // Expect YYYY-MM-DDTHH:MM:SS(.sss)?Z
+    let s = iso.trim().strip_suffix('Z')?;
+    let (date, time) = s.split_once('T')?;
+    let mut dp = date.split('-');
+    let year: i64 = dp.next()?.parse().ok()?;
+    let month: i64 = dp.next()?.parse().ok()?;
+    let day: i64 = dp.next()?.parse().ok()?;
+    if dp.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let (hms, ms_str) = match time.split_once('.') {
+        Some((h, m)) => (h, Some(m)),
+        None => (time, None),
+    };
+    let mut tp = hms.split(':');
+    let hour: i64 = tp.next()?.parse().ok()?;
+    let min: i64 = tp.next()?.parse().ok()?;
+    let sec: i64 = tp.next()?.parse().ok()?;
+    if tp.next().is_some()
+        || !(0..=23).contains(&hour)
+        || !(0..=59).contains(&min)
+        || !(0..=59).contains(&sec)
+    {
+        return None;
+    }
+    let millis: i64 = match ms_str {
+        Some(m) => {
+            let trimmed: String = m.chars().take(3).collect();
+            let val: i64 = trimmed.parse().ok()?;
+            match trimmed.len() {
+                1 => val * 100,
+                2 => val * 10,
+                3 => val,
+                _ => return None,
+            }
+        }
+        None => 0,
+    };
+    let days = days_from_civil(year, month, day);
+    let secs = days * 86_400 + hour * 3600 + min * 60 + sec;
+    if secs < 0 {
+        return None;
+    }
+    Some(
+        (secs as u64)
+            .saturating_mul(1000)
+            .saturating_add(millis as u64),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,6 +226,11 @@ mod tests {
             format_epoch_iso(1_796_042_096, 789),
             "2026-11-30T12:34:56.789Z"
         );
+        let e = RequestEntropy {
+            now_iso: Some("2026-11-30T12:34:56.789Z".to_string()),
+            ..Default::default()
+        };
+        assert_eq!(e.now_millis(), 1_796_042_096_789);
     }
 
     #[test]
