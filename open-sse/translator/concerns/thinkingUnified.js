@@ -360,12 +360,89 @@ function applyFormat(fmt, body, cfg, caps, supportedLevels, display) {
   }
 }
 
+let _inHot = false;
+let _cachedTranslatorRs = undefined;
+
+function isRustTranslatorEnabled() {
+  return (
+    typeof process !== "undefined" &&
+    process.env?.RUST_ANYTHING_MODE !== "old" &&
+    process.env?.RUST_ANYTHING_UNIT_TRANSLATOR !== "original"
+  );
+}
+
+function getRustTranslatorRs() {
+  if (!isRustTranslatorEnabled()) return null;
+  if (_cachedTranslatorRs !== undefined) return _cachedTranslatorRs;
+  try {
+    const p = globalThis.process;
+    const m = p?.getBuiltinModule?.("node:module");
+    const path = p?.getBuiltinModule?.("node:path");
+    if (!m || !path) {
+      _cachedTranslatorRs = null;
+      return null;
+    }
+    const at = import.meta.dirname
+      ? path.join(import.meta.dirname, "../../../rust/translator-rs/index.cjs")
+      : path.join(p.cwd(), "rust/translator-rs/index.cjs");
+    _cachedTranslatorRs = m.createRequire(at)(at);
+  } catch (e) {
+    if (globalThis.process?.env?.RUST_ANYTHING_MODE === "new") throw e;
+    _cachedTranslatorRs = null;
+  }
+  return _cachedTranslatorRs;
+}
+
+function readRuntimeCaps(provider, model) {
+  const cat = typeof globalThis !== "undefined" ? globalThis.__9rCatalogSource : null;
+  const lim = typeof globalThis !== "undefined" ? globalThis.__9rLimitOverrideSource : null;
+  if (!cat && !lim) return null;
+  const modalities = cat?.getModalities?.(provider, model) || null;
+  const catalogLimits = cat?.getLimits?.(provider, model) || null;
+  const manualLimits = lim?.getLimits?.(provider, model) || null;
+  if (!modalities && !catalogLimits && !manualLimits) return null;
+  return { modalities, catalogLimits, manualLimits };
+}
+
+function syncObjectInPlace(target, updated) {
+  if (!updated || typeof updated !== "object" || updated === target) return target;
+  for (const key of Object.keys(target)) {
+    if (!Object.prototype.hasOwnProperty.call(updated, key)) {
+      delete target[key];
+    }
+  }
+  for (const [key, value] of Object.entries(updated)) {
+    target[key] = value;
+  }
+  return target;
+}
+
 // Public entry: normalize thinking for the resolved target format.
 // Mutates and returns body. No-op when model has no reasoning capability.
 // `intent` is a pre-captured config (from captureThinking on the original body);
 // falls back to extracting from the current body when omitted.
 export function applyThinking(targetFormat, model, body, provider = null, intent = undefined) {
   if (!body || typeof body !== "object") return body;
+
+  const rs = !_inHot && !Array.isArray(body) ? getRustTranslatorRs() : null;
+  if (rs?.applyThinkingHot) {
+    const { cleanModel } = parseSuffix(model);
+    const runtimeCaps = readRuntimeCaps(provider, cleanModel);
+    _inHot = true;
+    try {
+      const updated = rs.applyThinkingHot(
+        targetFormat ?? null,
+        model,
+        body,
+        provider ?? null,
+        intent ?? null,
+        runtimeCaps
+      );
+      return syncObjectInPlace(body, updated);
+    } finally {
+      _inHot = false;
+    }
+  }
 
   const { cleanModel, override } = parseSuffix(model);
   const cfg = override || intent || extractThinking(body);

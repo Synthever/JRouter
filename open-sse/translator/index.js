@@ -5,8 +5,9 @@ import { cloakClaudeTools, decloakStreamChunk } from "../utils/claudeCloaking.js
 import { restoreToolNames } from "../utils/opencodeFingerprint.js";
 import { filterToOpenAIFormat } from "./formats/openai.js";
 import { normalizeThinkingConfig } from "../services/provider.js";
-import { applyThinking, captureThinking } from "./concerns/thinkingUnified.js";
+import { applyThinking, captureThinking, parseSuffix } from "./concerns/thinkingUnified.js";
 import { captureSessionId } from "../utils/sessionManager.js";
+import { getGeminiThoughtSignatureSync } from "../services/thoughtSignatureStore.js";
 import { AntigravityExecutor } from "../executors/antigravity.js";
 import { PROVIDERS } from "../providers/index.js";
 import { ROLE, GEMINI_ROLE } from "./schema/roles.js";
@@ -48,9 +49,204 @@ function detectClientLastRole(body) {
   return role === ROLE.ASSISTANT || role === GEMINI_ROLE.MODEL ? ROLE.ASSISTANT : undefined;
 }
 
+const HOT_SOURCES = new Set([FORMATS.OPENAI, FORMATS.CLAUDE]);
+const HOT_TARGETS = new Set([
+  FORMATS.OPENAI,
+  FORMATS.CLAUDE,
+  FORMATS.GEMINI,
+  FORMATS.GEMINI_CLI,
+  FORMATS.ANTIGRAVITY,
+  FORMATS.VERTEX,
+  FORMATS.KIRO,
+]);
+const GEMINI_THOUGHT_SIG_TARGETS = new Set([
+  FORMATS.GEMINI,
+  FORMATS.GEMINI_CLI,
+  FORMATS.ANTIGRAVITY,
+  FORMATS.VERTEX,
+]);
+
+let _inHotTranslate = false;
+let _cachedTranslatorRs = undefined;
+
+function isRustTranslatorEnabled() {
+  return (
+    typeof process !== "undefined" &&
+    process.env?.RUST_ANYTHING_MODE !== "old" &&
+    process.env?.RUST_ANYTHING_UNIT_TRANSLATOR !== "original"
+  );
+}
+
+function getRustTranslatorRs() {
+  if (!isRustTranslatorEnabled()) return null;
+  if (_cachedTranslatorRs !== undefined) return _cachedTranslatorRs;
+  try {
+    const p = globalThis.process;
+    const m = p?.getBuiltinModule?.("node:module");
+    const path = p?.getBuiltinModule?.("node:path");
+    if (!m || !path) {
+      _cachedTranslatorRs = null;
+      return null;
+    }
+    const at = import.meta.dirname
+      ? path.join(import.meta.dirname, "../../rust/translator-rs/index.cjs")
+      : path.join(p.cwd(), "rust/translator-rs/index.cjs");
+    _cachedTranslatorRs = m.createRequire(at)(at);
+  } catch (e) {
+    if (globalThis.process?.env?.RUST_ANYTHING_MODE === "new") throw e;
+    _cachedTranslatorRs = null;
+  }
+  return _cachedTranslatorRs;
+}
+
+function readRuntimeCaps(provider, model) {
+  const cat = typeof globalThis !== "undefined" ? globalThis.__9rCatalogSource : null;
+  const lim = typeof globalThis !== "undefined" ? globalThis.__9rLimitOverrideSource : null;
+  if (!cat && !lim) return null;
+  const modalities = cat?.getModalities?.(provider, model) || null;
+  const catalogLimits = cat?.getLimits?.(provider, model) || null;
+  const manualLimits = lim?.getLimits?.(provider, model) || null;
+  if (!modalities && !catalogLimits && !manualLimits) return null;
+  return { modalities, catalogLimits, manualLimits };
+}
+
+function serializeHotCredentials(credentials) {
+  if (!credentials || typeof credentials !== "object") return null;
+  const out = {};
+  if (typeof credentials.accessToken === "string") out.accessToken = credentials.accessToken;
+  if (typeof credentials.apiKey === "string") out.apiKey = credentials.apiKey;
+  if (credentials.rawHeaders && typeof credentials.rawHeaders === "object") out.rawHeaders = credentials.rawHeaders;
+  if (typeof credentials.connectionId === "string") out.connectionId = credentials.connectionId;
+  if (typeof credentials.projectId === "string") out.projectId = credentials.projectId;
+  if (typeof credentials.email === "string") out.email = credentials.email;
+  if (typeof credentials._clientSessionId === "string") out._clientSessionId = credentials._clientSessionId;
+  if (credentials.providerSpecificData && typeof credentials.providerSpecificData === "object") {
+    const psd = {};
+    if (typeof credentials.providerSpecificData.authMethod === "string") {
+      psd.authMethod = credentials.providerSpecificData.authMethod;
+    }
+    if (typeof credentials.providerSpecificData.profileArn === "string") {
+      psd.profileArn = credentials.providerSpecificData.profileArn;
+    }
+    out.providerSpecificData = psd;
+  }
+  if (credentials.thoughtSignatures && typeof credentials.thoughtSignatures === "object") {
+    out.thoughtSignatures = credentials.thoughtSignatures;
+  }
+  return out;
+}
+
+function collectThoughtSignatures(targetFormat, model, body, credentials, connectionId) {
+  if (!GEMINI_THOUGHT_SIG_TARGETS.has(targetFormat)) return null;
+  if (!Array.isArray(body?.messages) || body.messages.length === 0) return null;
+
+  const ids = new Set();
+  for (const msg of body.messages) {
+    if (!msg || typeof msg !== "object") continue;
+    if (Array.isArray(msg.tool_calls)) {
+      for (const tc of msg.tool_calls) {
+        if (tc?.id) ids.add(tc.id);
+      }
+    }
+    if (Array.isArray(msg.content)) {
+      for (const block of msg.content) {
+        if (block?.type === "tool_use" && block.id) ids.add(block.id);
+      }
+    }
+  }
+  if (ids.size === 0) return null;
+
+  const sessionId = credentials
+    ? (credentials._clientSessionId ?? captureSessionId(body, credentials, connectionId, targetFormat))
+    : null;
+
+  let sigs = null;
+  for (const id of ids) {
+    const sig = getGeminiThoughtSignatureSync(id, sessionId, model);
+    if (sig) {
+      sigs ??= {};
+      sigs[id] = sig;
+    }
+  }
+  return sigs;
+}
+
 // Translate request: source -> openai -> target
 export function translateRequest(sourceFormat, targetFormat, model, body, stream = true, credentials = null, provider = null, reqLogger = null, stripList = [], connectionId = null, clientTool = null) {
   ensureInitialized();
+
+  const rs =
+    !_inHotTranslate &&
+    sourceFormat !== targetFormat &&
+    HOT_SOURCES.has(sourceFormat) &&
+    HOT_TARGETS.has(targetFormat) &&
+    typeof model === "string" &&
+    body &&
+    typeof body === "object" &&
+    !Array.isArray(body)
+      ? getRustTranslatorRs()
+      : null;
+
+  if (rs?.translateRequestHot) {
+    const cleanModel = parseSuffix(model).cleanModel;
+    const runtimeCaps = readRuntimeCaps(provider, cleanModel);
+    const modelRuntimeCaps =
+      readRuntimeCaps(null, model) ||
+      (cleanModel !== model ? readRuntimeCaps(null, cleanModel) : null);
+    const thoughtSignatures = collectThoughtSignatures(
+      targetFormat,
+      model,
+      body,
+      credentials,
+      connectionId
+    );
+
+    _inHotTranslate = true;
+    let out;
+    try {
+      out = rs.translateRequestHot({
+        sourceFormat,
+        targetFormat,
+        model,
+        body,
+        stream: stream ?? true,
+        credentials: serializeHotCredentials(credentials),
+        provider: provider ?? null,
+        stripList: Array.isArray(stripList) ? stripList : [],
+        connectionId: connectionId ?? null,
+        runtimeCaps,
+        modelRuntimeCaps,
+        thoughtSignatures,
+        captureOpenAIIntermediate: Boolean(reqLogger?.logOpenAIRequest),
+      });
+    } finally {
+      _inHotTranslate = false;
+    }
+
+    if (out) {
+      if (out.clientSessionId != null && credentials) {
+        credentials._clientSessionId = out.clientSessionId;
+      }
+      if (out.openaiIntermediate != null) {
+        reqLogger?.logOpenAIRequest?.(out.openaiIntermediate);
+      }
+      if (out.body == null) {
+        return null;
+      }
+      const res = out.body;
+      if (out.kiroUpstreamModel != null && typeof res === "object") {
+        Object.defineProperty(res, "_kiroUpstreamModel", {
+          value: out.kiroUpstreamModel,
+          enumerable: false,
+        });
+      }
+      if (Array.isArray(out.toolNameEntries) && out.toolNameEntries.length > 0 && typeof res === "object") {
+        res._toolNameMap = new Map(out.toolNameEntries);
+      }
+      return res;
+    }
+  }
+
   let result = body;
   // Role the client actually ended on, before any translator drops an emptied turn.
   const clientLastRole = detectClientLastRole(body);

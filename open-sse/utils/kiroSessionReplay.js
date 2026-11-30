@@ -2,6 +2,38 @@ import { MEMORY_CONFIG } from "../config/runtimeConfig.js";
 
 const sessionStartStore = new Map();
 const MAX_SESSION_STARTS = 5000;
+let _inHotClear = false;
+let _cachedTranslatorRs = undefined;
+
+function isRustTranslatorEnabled() {
+  return (
+    typeof process !== "undefined" &&
+    process.env?.RUST_ANYTHING_MODE !== "old" &&
+    process.env?.RUST_ANYTHING_UNIT_TRANSLATOR !== "original"
+  );
+}
+
+function getRustTranslatorRs() {
+  if (!isRustTranslatorEnabled()) return null;
+  if (_cachedTranslatorRs !== undefined) return _cachedTranslatorRs;
+  try {
+    const p = globalThis.process;
+    const m = p?.getBuiltinModule?.("node:module");
+    const path = p?.getBuiltinModule?.("node:path");
+    if (!m || !path) {
+      _cachedTranslatorRs = null;
+      return null;
+    }
+    const at = import.meta.dirname
+      ? path.join(import.meta.dirname, "../../rust/translator-rs/index.cjs")
+      : path.join(p.cwd(), "rust/translator-rs/index.cjs");
+    _cachedTranslatorRs = m.createRequire(at)(at);
+  } catch (e) {
+    if (globalThis.process?.env?.RUST_ANYTHING_MODE === "new") throw e;
+    _cachedTranslatorRs = null;
+  }
+  return _cachedTranslatorRs;
+}
 
 function clone(value) {
   return value == null ? value : JSON.parse(JSON.stringify(value));
@@ -133,6 +165,15 @@ export function applyKiroSessionReplay({
 
 export function clearKiroSessionReplayStore() {
   sessionStartStore.clear();
+  const rs = !_inHotClear ? getRustTranslatorRs() : null;
+  if (rs?.clearKiroReplayCacheHot) {
+    _inHotClear = true;
+    try {
+      rs.clearKiroReplayCacheHot();
+    } finally {
+      _inHotClear = false;
+    }
+  }
 }
 
 const cleanup = setInterval(() => {
