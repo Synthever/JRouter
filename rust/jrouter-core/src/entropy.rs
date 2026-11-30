@@ -53,15 +53,10 @@ impl RequestEntropy {
         if let Some(ref preset) = self.random_hex
             && !preset.is_empty()
         {
-            let mut out = String::with_capacity(hex_len);
-            while out.len() < hex_len {
-                out.push_str(preset);
-            }
-            out.truncate(hex_len);
-            return out;
+            return preset.chars().cycle().take(hex_len).collect();
         }
         let mut out = String::with_capacity(hex_len);
-        while out.len() < hex_len {
+        while out.chars().count() < hex_len {
             let chunk = if let Some(seed) = self.uuid_seed {
                 let count = self.hex_counter;
                 self.hex_counter = self.hex_counter.wrapping_add(1);
@@ -74,8 +69,7 @@ impl RequestEntropy {
             };
             out.push_str(&chunk);
         }
-        out.truncate(hex_len);
-        out
+        out.chars().take(hex_len).collect()
     }
 }
 
