@@ -11,24 +11,8 @@ import { AntigravityExecutor } from "../executors/antigravity.js";
 import { PROVIDERS } from "../providers/index.js";
 import { ROLE, GEMINI_ROLE } from "./schema/roles.js";
 
-// Registry for translators. Lazy-init guards against circular-import order:
-// translator modules call register() (side-effect) before this module's body runs.
-// var (not let): hoisted as undefined so register() can run during circular import (no TDZ).
-var requestRegistry;
-var responseRegistry;
-
-// Register translator
-export function register(from, to, requestFn, responseFn) {
-  requestRegistry ??= new Map();
-  responseRegistry ??= new Map();
-  const key = `${from}:${to}`;
-  if (requestFn) {
-    requestRegistry.set(key, requestFn);
-  }
-  if (responseFn) {
-    responseRegistry.set(key, responseFn);
-  }
-}
+import { register, requestRegistry, responseRegistry } from "./registry.js";
+export { register };
 
 // No-op: translators self-register via the static imports at the bottom of this file.
 function ensureInitialized() {}
