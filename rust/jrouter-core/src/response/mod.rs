@@ -547,8 +547,8 @@ mod tests {
             is_supported_pair("kiro", "claude"),
             kiro_to_claude::IMPLEMENTED
         );
-        // openai → gemini is not ported yet: the gateway must fall back.
+        // openai → gemini is not ported: the gateway must fall back.
         assert!(!is_supported_pair("openai", "gemini"));
-        assert!(!is_supported_pair("gemini", "claude"));
+        assert!(!is_supported_pair("gemini", "gemini-cli"));
     }
 }

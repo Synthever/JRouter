@@ -129,6 +129,40 @@ record("openai->antigravity text + finish", "openai", "antigravity", [
   { id: "chatcmpl-2", object: "chat.completion.chunk", created: 1, model: "gemini-3-pro", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
 ]);
 
+// ---------------------------------------------------------------- Kiro upstream
+record("kiro->openai events text+reasoning+tool+usage", "kiro", "openai", [
+  { _eventType: "assistantResponseEvent", assistantResponseEvent: { content: "Hel" } },
+  { _eventType: "reasoningContentEvent", reasoningContentEvent: { text: "thinking" } },
+  { _eventType: "assistantResponseEvent", assistantResponseEvent: { content: "lo" } },
+  { _eventType: "toolUseEvent", toolUseEvent: { toolUseId: "tu_1", name: "read_file", input: { path: "a.js" } } },
+  { _eventType: "usageEvent", usageEvent: { inputTokens: 10, outputTokens: 4 } },
+  { _eventType: "messageStopEvent" },
+]);
+
+record("kiro->claude from openai-shaped chunks", "kiro", "claude", [
+  { id: "chatcmpl-1", object: "chat.completion.chunk", created: 1, model: "claude-sonnet-4.5", choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }] },
+  { id: "chatcmpl-1", object: "chat.completion.chunk", created: 1, model: "claude-sonnet-4.5", choices: [{ index: 0, delta: { reasoning_content: "hmm" }, finish_reason: null }] },
+  { id: "chatcmpl-1", object: "chat.completion.chunk", created: 1, model: "claude-sonnet-4.5", choices: [{ index: 0, delta: { content: "Hi" }, finish_reason: null }] },
+  { id: "chatcmpl-1", object: "chat.completion.chunk", created: 1, model: "claude-sonnet-4.5", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 14 } },
+]);
+
+// ---------------------------------------------------------------- Responses API
+// The OpenAI → Responses direction is deliberately NOT recorded: the JS
+// translator reads `state.msgItemAdded` and friends, which `initState(upstream)`
+// only creates for an `openai-responses` upstream. Production never builds that
+// state for an OpenAI-chat upstream (see `open-sse/utils/stream.js`), so there is
+// no shipped behaviour to diff against.
+
+record("responses->openai text deltas + completed", "openai-responses", "openai", [
+  { type: "response.output_text.delta", delta: "Hel" },
+  { type: "response.output_text.delta", delta: "lo" },
+  { type: "response.output_text.done" },
+  {
+    type: "response.completed",
+    response: { usage: { input_tokens: 10, output_tokens: 4, total_tokens: 14, input_tokens_details: { cached_tokens: 2 } } },
+  },
+]);
+
 mkdirSync(dirname(outFile), { recursive: true });
 writeFileSync(outFile, `${JSON.stringify({ pinnedNowMs: PINNED_NOW_MS, cases: CASES }, null, 2)}\n`);
 console.log(`Recorded ${CASES.length} response-translation cases -> ${outFile}`);
