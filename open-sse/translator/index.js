@@ -6,7 +6,7 @@ import { restoreToolNames } from "../utils/opencodeFingerprint.js";
 import { filterToOpenAIFormat } from "./formats/openai.js";
 import { normalizeThinkingConfig } from "../services/provider.js";
 import { applyThinking, captureThinking, parseSuffix } from "./concerns/thinkingUnified.js";
-import { captureSessionId } from "../utils/sessionManager.js";
+import { captureSessionId, resolveContinuationId, resolveSessionIdentity } from "../utils/sessionManager.js";
 import { getGeminiThoughtSignatureSync } from "../services/thoughtSignatureStore.js";
 import { AntigravityExecutor } from "../executors/antigravity.js";
 import { PROVIDERS } from "../providers/index.js";
@@ -99,13 +99,18 @@ function getRustTranslatorRs() {
   return _cachedTranslatorRs;
 }
 
-function readRuntimeCaps(provider, model) {
+function readRuntimeCaps(provider, model, fallbackModel = null) {
   const cat = typeof globalThis !== "undefined" ? globalThis.__9rCatalogSource : null;
   const lim = typeof globalThis !== "undefined" ? globalThis.__9rLimitOverrideSource : null;
   if (!cat && !lim) return null;
-  const modalities = cat?.getModalities?.(provider, model) || null;
-  const catalogLimits = cat?.getLimits?.(provider, model) || null;
-  const manualLimits = lim?.getLimits?.(provider, model) || null;
+  const pick = (fn) => {
+    const primary = fn?.(provider, model) || null;
+    if (primary || !fallbackModel || fallbackModel === model) return primary;
+    return fn?.(provider, fallbackModel) || null;
+  };
+  const modalities = pick(cat?.getModalities?.bind(cat));
+  const catalogLimits = pick(cat?.getLimits?.bind(cat));
+  const manualLimits = pick(lim?.getLimits?.bind(lim));
   if (!modalities && !catalogLimits && !manualLimits) return null;
   return { modalities, catalogLimits, manualLimits };
 }
@@ -136,7 +141,7 @@ function serializeHotCredentials(credentials) {
   return out;
 }
 
-function collectThoughtSignatures(targetFormat, model, body, credentials, connectionId) {
+function collectThoughtSignatures(targetFormat, model, body, credentials, connectionId, resolvedSessionId = null) {
   if (!GEMINI_THOUGHT_SIG_TARGETS.has(targetFormat)) return null;
   if (!Array.isArray(body?.messages) || body.messages.length === 0) return null;
 
@@ -157,7 +162,7 @@ function collectThoughtSignatures(targetFormat, model, body, credentials, connec
   if (ids.size === 0) return null;
 
   const sessionId = credentials
-    ? (credentials._clientSessionId ?? captureSessionId(body, credentials, connectionId, targetFormat))
+    ? (resolvedSessionId ?? credentials._clientSessionId ?? captureSessionId(body, credentials, connectionId, targetFormat))
     : null;
 
   let sigs = null;
@@ -190,15 +195,34 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
   if (rs?.translateRequestHot) {
     const cleanModel = parseSuffix(model).cleanModel;
     const runtimeCaps = readRuntimeCaps(provider, cleanModel);
-    const modelRuntimeCaps =
-      readRuntimeCaps(null, model) ||
-      (cleanModel !== model ? readRuntimeCaps(null, cleanModel) : null);
+    const modelRuntimeCaps = readRuntimeCaps(null, model, cleanModel);
+    const resolvedSessionId = captureSessionId(body, credentials, connectionId, targetFormat);
+    if (credentials) credentials._clientSessionId = resolvedSessionId;
+
+    let resolvedKiroSessionId = null;
+    if (targetFormat === FORMATS.KIRO) {
+      const kiroIdentity = resolveSessionIdentity({
+        headers: credentials?.rawHeaders,
+        body,
+        connectionId: credentials?.connectionId,
+        scope: "kiro",
+      });
+      resolveContinuationId({
+        sessionId: kiroIdentity.sessionId,
+        connectionId: credentials?.connectionId,
+        scope: "kiro",
+        ephemeral: kiroIdentity.ephemeral,
+      });
+      resolvedKiroSessionId = kiroIdentity.sessionId;
+    }
+
     const thoughtSignatures = collectThoughtSignatures(
       targetFormat,
       model,
       body,
       credentials,
-      connectionId
+      connectionId,
+      resolvedSessionId
     );
 
     _inHotTranslate = true;
@@ -218,6 +242,8 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
         modelRuntimeCaps,
         thoughtSignatures,
         captureOpenAIIntermediate: Boolean(reqLogger?.logOpenAIRequest),
+        resolvedSessionId,
+        resolvedKiroSessionId,
       });
     } finally {
       _inHotTranslate = false;

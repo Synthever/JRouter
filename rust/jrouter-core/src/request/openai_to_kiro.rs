@@ -31,6 +31,7 @@ pub struct KiroCredentials {
     pub raw_headers: Option<Value>,
     pub connection_id: Option<String>,
     pub provider_specific_data: Option<KiroProviderSpecificData>,
+    pub resolved_session_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -986,35 +987,39 @@ fn openai_to_kiro_request_inner(
         .join("\n\n");
 
     let connection_id = credentials.and_then(|c| c.connection_id.as_deref());
-    let session_opts = ResolveSessionOptions {
-        headers: raw_headers,
-        body: Some(body),
-        connection_id,
-        workspace_id: None,
-        scope: "kiro",
-    };
-    let session_identity = if let Some(store) = session_store {
-        let id = store.resolve_session_identity(&session_opts, entropy);
-        let _continuation_id = store.resolve_continuation_id(
-            Some(&id.session_id),
-            connection_id,
-            "kiro",
-            id.ephemeral,
-            entropy,
-        );
-        id
+    let conversation_id = if let Some(sid) = credentials.and_then(|c| c.resolved_session_id.as_deref()) {
+        sid.to_string()
     } else {
-        let id = resolve_session_identity(&session_opts, entropy);
-        let _continuation_id = resolve_continuation_id(
-            Some(&id.session_id),
+        let session_opts = ResolveSessionOptions {
+            headers: raw_headers,
+            body: Some(body),
             connection_id,
-            "kiro",
-            id.ephemeral,
-            entropy,
-        );
-        id
+            workspace_id: None,
+            scope: "kiro",
+        };
+        let session_identity = if let Some(store) = session_store {
+            let id = store.resolve_session_identity(&session_opts, entropy);
+            let _continuation_id = store.resolve_continuation_id(
+                Some(&id.session_id),
+                connection_id,
+                "kiro",
+                id.ephemeral,
+                entropy,
+            );
+            id
+        } else {
+            let id = resolve_session_identity(&session_opts, entropy);
+            let _continuation_id = resolve_continuation_id(
+                Some(&id.session_id),
+                connection_id,
+                "kiro",
+                id.ephemeral,
+                entropy,
+            );
+            id
+        };
+        session_identity.session_id
     };
-    let conversation_id = session_identity.session_id;
 
     let replay_input = KiroReplayInput {
         conversation_id: Some(conversation_id.clone()),
@@ -1109,6 +1114,7 @@ mod tests {
                 auth_method: Some("builder-id".to_string()),
                 profile_arn: None,
             }),
+            ..Default::default()
         };
 
         let out = openai_to_kiro_request_with_stores(

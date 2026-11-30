@@ -157,6 +157,8 @@ pub fn apply_thinking_hot(
             serde_json::from_value(v).ok()
         });
 
+    strip_undefined_markers(&mut body);
+
     apply_thinking_with_overrides(
         tf_str,
         &model_str,
@@ -174,6 +176,7 @@ pub fn clean_json_schema_for_antigravity_hot(mut schema: Value) -> Result<Value,
     if is_undefined(&schema) || !schema.is_object() {
         return Ok(schema);
     }
+    strip_undefined_markers(&mut schema);
     clean_json_schema_for_antigravity(&mut schema);
     Ok(schema)
 }
@@ -298,5 +301,38 @@ mod tests {
             body.and_then(|b| b.get("output_config")),
             Some(&json!({ "effort": "high" }))
         );
+    }
+
+    #[test]
+    fn undefined_markers_are_stripped_from_apply_thinking_and_schema_inputs() {
+        let applied = apply_thinking_hot(
+            json!("gemini"),
+            json!("gemini-2.5-pro"),
+            json!({
+                "request": { "$undefined": true },
+                "reasoning_effort": "high"
+            }),
+            Some(json!("gemini")),
+            None,
+            None,
+        )
+        .expect("apply_thinking_hot");
+        assert!(applied.get("request").is_none());
+        assert_eq!(
+            applied["generationConfig"]["thinkingConfig"]["thinkingBudget"],
+            json!(24576)
+        );
+
+        let cleaned = clean_json_schema_for_antigravity_hot(json!({
+            "type": "object",
+            "anyOf": { "$undefined": true },
+            "properties": {
+                "a": { "type": "string", "minLength": { "$undefined": true } }
+            },
+            "required": ["a"]
+        }))
+        .expect("clean_json_schema_for_antigravity_hot");
+        assert!(cleaned.get("anyOf").is_none());
+        assert_eq!(cleaned["properties"]["a"]["type"], json!("string"));
     }
 }

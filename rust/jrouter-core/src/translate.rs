@@ -71,6 +71,8 @@ pub struct TranslateHotInput {
         deserialize_with = "deserialize_null_default"
     )]
     pub capture_openai_intermediate: bool,
+    pub resolved_session_id: Option<String>,
+    pub resolved_kiro_session_id: Option<String>,
     pub entropy: Option<RequestEntropy>,
 }
 
@@ -225,12 +227,18 @@ fn build_gemini_credentials(
     })
 }
 
-fn build_kiro_credentials(creds: Option<&TranslateHotCredentials>) -> Option<KiroCredentials> {
-    let c = creds?;
+fn build_kiro_credentials(
+    creds: Option<&TranslateHotCredentials>,
+    resolved_session_id: Option<&str>,
+) -> Option<KiroCredentials> {
+    if creds.is_none() && resolved_session_id.is_none() {
+        return None;
+    }
     Some(KiroCredentials {
-        raw_headers: c.raw_headers.clone(),
-        connection_id: c.connection_id.clone(),
-        provider_specific_data: c.provider_specific_data.clone(),
+        raw_headers: creds.and_then(|c| c.raw_headers.clone()),
+        connection_id: creds.and_then(|c| c.connection_id.clone()),
+        provider_specific_data: creds.and_then(|c| c.provider_specific_data.clone()),
+        resolved_session_id: resolved_session_id.map(str::to_string),
     })
 }
 
@@ -349,6 +357,15 @@ pub fn clear_translate_kiro_replay_cache() {
     crate::concerns::kiro_replay::clear_kiro_session_replay_store();
 }
 
+/// Clear all session store state held by `jrouter-core`.
+pub fn clear_translate_session_store() {
+    global_session_store()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
+    crate::session::clear_session_store();
+}
+
 /// Orchestrate the full request translation pipeline with caller-supplied stores.
 /// Returns `None` when `(source_format, target_format)` is outside the hot pair matrix.
 pub fn translate_request_hot_with_stores(
@@ -379,25 +396,32 @@ pub fn translate_request_hot_with_stores(
         .credentials
         .as_ref()
         .and_then(|c| c.raw_headers.as_ref());
-    let client_session_id = session_store
-        .resolve_session_identity(
-            &ResolveSessionOptions {
-                headers: raw_headers,
-                body: Some(&result),
-                connection_id: input.connection_id.as_deref(),
-                workspace_id: None,
-                scope: &input.target_format,
-            },
-            &mut entropy,
-        )
-        .session_id;
+    let client_session_id = if let Some(sid) = input.resolved_session_id.as_deref() {
+        sid.to_string()
+    } else {
+        session_store
+            .resolve_session_identity(
+                &ResolveSessionOptions {
+                    headers: raw_headers,
+                    body: Some(&result),
+                    connection_id: input.connection_id.as_deref(),
+                    workspace_id: None,
+                    scope: &input.target_format,
+                },
+                &mut entropy,
+            )
+            .session_id
+    };
 
     let gemini_creds = build_gemini_credentials(
         input.credentials.as_ref(),
         input.thought_signatures.as_ref(),
         &client_session_id,
     );
-    let kiro_creds = build_kiro_credentials(input.credentials.as_ref());
+    let kiro_creds = build_kiro_credentials(
+        input.credentials.as_ref(),
+        input.resolved_kiro_session_id.as_deref(),
+    );
 
     let mut tool_name_entries: Vec<(String, String)> = Vec::new();
     let mut kiro_upstream_model: Option<String> = None;

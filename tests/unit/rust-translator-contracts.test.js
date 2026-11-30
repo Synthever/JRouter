@@ -5,6 +5,7 @@ import { FORMATS } from "../../open-sse/translator/formats.js";
 import { applyThinking } from "../../open-sse/translator/concerns/thinkingUnified.js";
 import { cleanJSONSchemaForAntigravity } from "../../open-sse/translator/formats/gemini.js";
 import { clearKiroSessionReplayStore } from "../../open-sse/utils/kiroSessionReplay.js";
+import { clearSessionStore } from "../../open-sse/utils/sessionManager.js";
 import {
   setCatalogSource,
   setLimitOverrideSource,
@@ -192,5 +193,74 @@ describe("rust-translator contracts", () => {
       turn2.conversationState.history[0]?.userInputMessage?.content || "";
     expect(replayedHistoryContent).toContain("fresh-msg0-after-clear");
     expect(replayedHistoryContent).not.toContain("stale-msg0-before-clear");
+  });
+
+  it("Review Focus #5: undefined fields and unified sessionManager state stay consistent across Rust/JS", () => {
+    const gemBody = {
+      request: undefined,
+      reasoning_effort: "high",
+      messages: [{ role: "user", content: "hi" }],
+    };
+    applyThinking("gemini", "gemini-2.5-pro", gemBody, "gemini");
+    expect(gemBody.request).toBeUndefined();
+    expect(gemBody.generationConfig?.thinkingConfig?.thinkingBudget).toBe(24576);
+
+    const schema = {
+      type: "object",
+      anyOf: undefined,
+      properties: {
+        name: { type: "string", minLength: undefined },
+      },
+      required: ["name"],
+    };
+    cleanJSONSchemaForAntigravity(schema);
+    expect(schema.anyOf).toBeUndefined();
+    expect(schema.properties.name.type).toBe("string");
+
+    clearSessionStore();
+    const credsCross = { connectionId: "conn-unified-1" };
+    translateRequest(
+      FORMATS.OPENAI,
+      FORMATS.CLAUDE,
+      "claude-sonnet-4.5",
+      { messages: [{ role: "user", content: "hello" }] },
+      true,
+      credsCross,
+      "claude",
+      null,
+      [],
+      "conn-unified-1"
+    );
+    const credsPass = { connectionId: "conn-unified-1" };
+    translateRequest(
+      FORMATS.CLAUDE,
+      FORMATS.CLAUDE,
+      "claude-sonnet-4.5",
+      { messages: [{ role: "user", content: "hello" }] },
+      true,
+      credsPass,
+      "claude",
+      null,
+      [],
+      "conn-unified-1"
+    );
+    expect(credsCross._clientSessionId).toBeTruthy();
+    expect(credsPass._clientSessionId).toBe(credsCross._clientSessionId);
+
+    clearSessionStore();
+    const credsAfterClear = { connectionId: "conn-unified-1" };
+    translateRequest(
+      FORMATS.OPENAI,
+      FORMATS.CLAUDE,
+      "claude-sonnet-4.5",
+      { messages: [{ role: "user", content: "hello" }] },
+      true,
+      credsAfterClear,
+      "claude",
+      null,
+      [],
+      "conn-unified-1"
+    );
+    expect(credsAfterClear._clientSessionId).not.toBe(credsCross._clientSessionId);
   });
 });
