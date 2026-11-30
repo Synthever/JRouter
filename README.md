@@ -232,7 +232,7 @@ npm run build
 npm install -g pm2
 
 # Start custom-server under PM2
-pm2 start custom-server.js --name jrouter -- --port 20128
+pm2 start run.js --name jrouter -- --port 20128
 
 # Save process list and enable boot startup
 pm2 save
