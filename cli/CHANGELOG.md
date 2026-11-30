@@ -2,16 +2,20 @@
 
 All notable changes to the `@synthever/jrouter` CLI package.
 
-## cli-v1.0.6 (2026-10-27)
+## cli-v1.0.6 (2026-11-30)
 
-- feat(dashboard): redesigned overview, endpoint and provider dashboards — system theme, bento stat layouts with drag/resize persistence, card tilt
+- feat(playground): chat-first playground workbench with streaming turns, dual-lane compare mode, JSON API inspector, conversation history/export, and live telemetry cards
+- feat(dashboard): redesigned overview, endpoint, provider, CLI tools, proxy pools, live console log, and settings/profile pages with bento stat layouts and card tilt
 - feat(combos): combos table with publication controls; publish combos under a custom model-id
 - feat(keys): owner/user role control when creating and configuring API keys; user-role keys are limited to published custom model-ids
+- feat(antigravity): sync Antigravity & Gemini models with upstream 9router master
 - feat(cli): manage provider connections, Backup and Restore from the terminal UI
+- fix(opencode): alias declared tool names containing terminal on the free tier
 - fix(providers): honour the demotion queue order
 - fix(dashboard): single Create button on the combos page; keep the combos table readable on mobile
 - fix(db): keep combo visibility, public name and API key role across backup restore
 - fix(dashboard): stop the 15s false timeout on reasoning model tests
+- chore(deps): upgrade Next.js to 16.4.6 for security advisory and declare pm2 dependency
 
 ## cli-v1.0.5 (2026-10-20)
 
