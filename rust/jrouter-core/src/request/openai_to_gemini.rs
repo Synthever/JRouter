@@ -6,6 +6,7 @@ use crate::formats::gemini::{
     extract_text_content, generate_project_id, generate_request_id, generate_session_id,
     normalize_gemini_contents, thinking_signatures, try_parse_json,
 };
+use crate::request::openai_to_claude::openai_to_claude_for_antigravity;
 use crate::session::{derive_session_id, to_numeric_session_id};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -527,9 +528,270 @@ pub fn wrap_in_cloud_code_envelope(
     })
 }
 
+/// Port of `wrapInCloudCodeEnvelopeForClaude` (`open-sse/translator/request/openai-to-gemini.js`).
+pub fn wrap_in_cloud_code_envelope_for_claude(
+    model: &str,
+    claude_request: &Value,
+    credentials: Option<&GeminiCredentials>,
+    signature: &str,
+    entropy: &mut RequestEntropy,
+) -> Value {
+    let project_id = credentials
+        .and_then(|c| c.project_id.as_deref())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| generate_project_id(entropy));
+
+    let session_id =
+        to_numeric_session_id(credentials.and_then(|c| c.client_session_id.as_deref()))
+            .unwrap_or_else(|| {
+                let conn = credentials.and_then(|c| {
+                    c.email
+                        .as_deref()
+                        .filter(|s| !s.is_empty())
+                        .or_else(|| c.connection_id.as_deref().filter(|s| !s.is_empty()))
+                });
+                derive_session_id(conn, entropy)
+            });
+
+    let temperature = claude_request
+        .get("temperature")
+        .filter(|v| js_truthy(v))
+        .cloned()
+        .unwrap_or_else(|| json!(1));
+    let max_output_tokens = claude_request
+        .get("max_tokens")
+        .filter(|v| js_truthy(v))
+        .cloned()
+        .unwrap_or_else(|| json!(4096));
+
+    let mut tool_use_id_to_name: HashMap<String, String> = HashMap::new();
+    if let Some(messages) = claude_request.get("messages").and_then(Value::as_array) {
+        for msg in messages {
+            if let Some(content) = msg.get("content").and_then(Value::as_array) {
+                for block in content {
+                    if block.get("type").and_then(Value::as_str) == Some("tool_use")
+                        && let Some(id) = block
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .filter(|s| !s.is_empty())
+                        && let Some(name) = block
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .filter(|s| !s.is_empty())
+                    {
+                        tool_use_id_to_name.insert(id.to_string(), name.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    let mut contents: Vec<Value> = Vec::new();
+    if let Some(messages) = claude_request.get("messages").and_then(Value::as_array) {
+        for msg in messages {
+            let mut parts: Vec<Value> = Vec::new();
+            if let Some(arr) = msg.get("content").and_then(Value::as_array) {
+                let mut first_tool_use_seen = false;
+                for block in arr {
+                    match block.get("type").and_then(Value::as_str) {
+                        Some("text") => {
+                            parts.push(json!({
+                                "text": block.get("text").cloned().unwrap_or(Value::Null)
+                            }));
+                        }
+                        Some("tool_use") => {
+                            let id = block.get("id").and_then(Value::as_str);
+                            let cached_sig = id.and_then(|bid| {
+                                credentials
+                                    .and_then(|c| c.thought_signatures.get(bid))
+                                    .map(String::as_str)
+                                    .filter(|s| !s.is_empty())
+                            });
+                            let call_sig = cached_sig.or({
+                                if !first_tool_use_seen && !signature.is_empty() {
+                                    Some(signature)
+                                } else {
+                                    None
+                                }
+                            });
+                            first_tool_use_seen = true;
+
+                            let name = block.get("name").and_then(Value::as_str).unwrap_or("");
+                            let args = block
+                                .get("input")
+                                .filter(|v| js_truthy(v))
+                                .cloned()
+                                .unwrap_or_else(|| json!({}));
+
+                            let mut fc = Map::new();
+                            fc.insert(
+                                "id".to_string(),
+                                block.get("id").cloned().unwrap_or(Value::Null),
+                            );
+                            fc.insert(
+                                "name".to_string(),
+                                Value::String(sanitize_gemini_function_name(name)),
+                            );
+                            fc.insert("args".to_string(), args);
+
+                            let mut part = Map::new();
+                            part.insert("functionCall".to_string(), Value::Object(fc));
+                            if let Some(sig) = call_sig {
+                                part.insert(
+                                    "thoughtSignature".to_string(),
+                                    Value::String(sig.to_string()),
+                                );
+                            }
+                            parts.push(Value::Object(part));
+                        }
+                        Some("tool_result") => {
+                            let content_val = match block.get("content") {
+                                Some(Value::Array(items)) => {
+                                    let joined = items
+                                        .iter()
+                                        .map(|c| {
+                                            if c.get("type").and_then(Value::as_str) == Some("text")
+                                            {
+                                                c.get("text")
+                                                    .and_then(Value::as_str)
+                                                    .unwrap_or("")
+                                                    .to_string()
+                                            } else {
+                                                serde_json::to_string(c).unwrap_or_default()
+                                            }
+                                        })
+                                        .collect::<Vec<_>>()
+                                        .join("\n");
+                                    Value::String(joined)
+                                }
+                                Some(other) => other.clone(),
+                                None => Value::Null,
+                            };
+
+                            let tuid = block.get("tool_use_id").and_then(Value::as_str);
+                            let resolved_name = tuid
+                                .and_then(|id| tool_use_id_to_name.get(id))
+                                .map(|n| sanitize_gemini_function_name(n))
+                                .unwrap_or_else(|| "tool".to_string());
+
+                            let parsed = try_parse_json(&content_val);
+                            let resp_val = if js_truthy(&parsed) {
+                                parsed
+                            } else {
+                                content_val
+                            };
+
+                            parts.push(json!({
+                                "functionResponse": {
+                                    "id": block.get("tool_use_id").cloned().unwrap_or(Value::Null),
+                                    "name": resolved_name,
+                                    "response": { "result": resp_val }
+                                }
+                            }));
+                        }
+                        _ => {}
+                    }
+                }
+            } else if let Some(s) = msg.get("content").and_then(Value::as_str) {
+                parts.push(json!({ "text": s }));
+            }
+
+            if !parts.is_empty() {
+                let role = if msg.get("role").and_then(Value::as_str) == Some("assistant") {
+                    "model"
+                } else {
+                    "user"
+                };
+                contents.push(json!({ "role": role, "parts": parts }));
+            }
+        }
+    }
+
+    let mut req = Map::new();
+    req.insert("sessionId".to_string(), Value::String(session_id));
+    req.insert(
+        "contents".to_string(),
+        Value::Array(normalize_gemini_contents(&contents, Some(model))),
+    );
+    req.insert(
+        "generationConfig".to_string(),
+        json!({
+            "temperature": temperature,
+            "maxOutputTokens": max_output_tokens
+        }),
+    );
+
+    if let Some(tools) = claude_request.get("tools").and_then(Value::as_array) {
+        let mut function_declarations: Vec<Value> = Vec::new();
+        for tool in tools {
+            if let Some(name) = tool
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                && let Some(input_schema) =
+                    tool.get("input_schema").filter(|v| js_truthy(v))
+            {
+                let mut cleaned = input_schema.clone();
+                clean_json_schema_for_antigravity(&mut cleaned);
+                let desc = tool
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                function_declarations.push(json!({
+                    "name": sanitize_gemini_function_name(name),
+                    "description": desc,
+                    "parameters": cleaned
+                }));
+            }
+        }
+        if !function_declarations.is_empty() {
+            req.insert(
+                "tools".to_string(),
+                json!([{ "functionDeclarations": function_declarations }]),
+            );
+            req.insert(
+                "toolConfig".to_string(),
+                json!({ "functionCallingConfig": { "mode": "VALIDATED" } }),
+            );
+        }
+    }
+
+    let mut system_parts: Vec<Value> = Vec::new();
+    match claude_request.get("system") {
+        Some(Value::Array(arr)) => {
+            for block in arr {
+                if let Some(t) = block
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                {
+                    system_parts.push(json!({ "text": t }));
+                }
+            }
+        }
+        Some(Value::String(s)) if !s.is_empty() => {
+            system_parts.push(json!({ "text": s }));
+        }
+        _ => {}
+    }
+    if !system_parts.is_empty() {
+        req.insert(
+            "systemInstruction".to_string(),
+            json!({ "role": "user", "parts": system_parts }),
+        );
+    }
+
+    json!({
+        "project": project_id,
+        "model": model,
+        "userAgent": "antigravity",
+        "requestId": format!("agent-{}", entropy.next_uuid()),
+        "request": Value::Object(req),
+    })
+}
+
 /// Port of `openaiToAntigravityRequest` (`open-sse/translator/request/openai-to-gemini.js`).
-/// Pre-flight ruling: returns `Err("claude-on-antigravity pending Task 4".to_string())`
-/// cleanly for Claude models until Task 4 wires `openai_to_claude_for_antigravity`.
 pub fn openai_to_antigravity_request(
     model: &str,
     body: &Value,
@@ -538,7 +800,15 @@ pub fn openai_to_antigravity_request(
     entropy: &mut RequestEntropy,
 ) -> Result<Value, String> {
     if model.to_lowercase().contains("claude") {
-        return Err("claude-on-antigravity pending Task 4".to_string());
+        let claude_request = openai_to_claude_for_antigravity(model, body, stream);
+        let sig = &thinking_signatures().default_thinking_ag_signature;
+        return Ok(wrap_in_cloud_code_envelope_for_claude(
+            model,
+            &claude_request,
+            credentials,
+            sig,
+            entropy,
+        ));
     }
 
     let gemini_cli = openai_to_gemini_cli_request(model, body, stream, credentials, entropy);
@@ -654,7 +924,7 @@ mod tests {
     }
 
     #[test]
-    fn openai_to_antigravity_builds_cloudcode_envelope_and_pending_claude_err() {
+    fn openai_to_antigravity_builds_cloudcode_envelope_for_gemini_and_claude() {
         let mut entropy = RequestEntropy::default();
         entropy.uuid_seed = Some(42);
         entropy.now_iso = Some("2026-11-30T10:00:00.000Z".into());
@@ -714,16 +984,89 @@ mod tests {
         assert_eq!(cli_env["userAgent"], json!("gemini-cli"));
         assert!(cli_env["request"].get("safetySettings").is_some());
 
-        let claude_err = openai_to_antigravity_request(
+        let claude_body = json!({
+            "temperature": 0.5,
+            "max_tokens": 2048,
+            "messages": [
+                { "role": "system", "content": "Custom Claude instruction" },
+                { "role": "user", "content": "check file" },
+                {
+                    "role": "assistant",
+                    "tool_calls": [
+                        { "id": "tu_1", "type": "function", "function": { "name": "read.file", "arguments": "{\"path\":\"a.rs\"}" } }
+                    ]
+                },
+                { "role": "tool", "tool_call_id": "tu_1", "content": "{\"ok\":true}" },
+                { "role": "user", "content": "summarize" }
+            ],
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "read.file",
+                        "description": "read a file",
+                        "parameters": { "type": "object", "properties": { "path": { "type": "string" } }, "additionalProperties": false }
+                    }
+                }
+            ]
+        });
+
+        let claude_ag = openai_to_antigravity_request(
             "claude-opus-4-6-thinking",
-            &body,
+            &claude_body,
             true,
             Some(&creds),
             &mut entropy,
+        )
+        .expect("antigravity claude");
+
+        assert_eq!(claude_ag["project"], json!("proj-1"));
+        assert_eq!(claude_ag["model"], json!("claude-opus-4-6-thinking"));
+        assert_eq!(claude_ag["userAgent"], json!("antigravity"));
+        assert!(
+            claude_ag["requestId"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("agent-"))
         );
         assert_eq!(
-            claude_err,
-            Err("claude-on-antigravity pending Task 4".to_string())
+            claude_ag["request"]["generationConfig"]["temperature"],
+            json!(0.5)
+        );
+        assert_eq!(
+            claude_ag["request"]["generationConfig"]["maxOutputTokens"],
+            json!(32000)
+        );
+        assert_eq!(
+            claude_ag["request"]["systemInstruction"],
+            json!({ "role": "user", "parts": [{ "text": "Custom Claude instruction" }] })
+        );
+        assert_eq!(
+            claude_ag["request"]["toolConfig"],
+            json!({ "functionCallingConfig": { "mode": "VALIDATED" } })
+        );
+        assert!(
+            claude_ag["request"]["tools"][0]["functionDeclarations"][0]["parameters"]
+                .get("additionalProperties")
+                .is_none()
+        );
+        let c_contents = claude_ag["request"]["contents"]
+            .as_array()
+            .expect("claude contents");
+        assert_eq!(
+            c_contents[1]["parts"][0]["functionCall"]["name"],
+            json!("read.file")
+        );
+        assert_eq!(
+            c_contents[1]["parts"][0]["thoughtSignature"],
+            json!(thinking_signatures().default_thinking_ag_signature)
+        );
+        assert_eq!(
+            c_contents[2]["parts"][0]["functionResponse"]["name"],
+            json!("read.file")
+        );
+        assert_eq!(
+            c_contents[2]["parts"][0]["functionResponse"]["response"],
+            json!({ "result": { "ok": true } })
         );
     }
 }
