@@ -51,7 +51,7 @@ export function copyStandaloneAssets({ projectRoot = process.cwd(), distDir = pr
 
   // Ship compiled Rust N-API crates into standalone so webpack server bundles
   // load native addons instead of falling back to JS.
-  for (const crate of ["match-pattern-rs", "staticcapabilities-rs"]) {
+  for (const crate of ["match-pattern-rs", "staticcapabilities-rs", "translator-rs"]) {
     const crateSrc = resolve(projectRoot, "rust", crate);
     const crateDst = resolve(standaloneDir, "rust", crate);
     const cjsSrc = resolve(crateSrc, "index.cjs");
