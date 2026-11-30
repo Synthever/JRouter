@@ -70,3 +70,24 @@ provider execution stay in Next.js.
 
 `translateResponse` / `jrouter-core::response`, native `POST /v1/chat/completions`,
 usage accounting, OAuth refresh, combo execution. All arrive in Slice B.
+
+## Result (2026-11-30)
+
+- **Parity:** `GET /v1/models` byte-identical between `:20139` and `:20140` for
+  anonymous, owner-key and invalid-key requests (25 entries, 10,835 B; `401` body
+  110 B identical). Verified with `scripts/parity-v1-models.mjs`.
+- **Streaming proxy:** `POST /v1/chat/completions` (SSE, `ag/gemini-3.8-flash-high`)
+  returns the same 131-character completion through Next.js, through the gateway,
+  and through `https://jr-test.rkhyg.xyz`, arriving in multiple chunks.
+- **Local (no TLS, c=1, n=500):** Next.js 47.2 RPS / p50 19.86 ms vs gateway
+  762.8 RPS / p50 1.29 ms (16.2x throughput, 15.4x lower p50).
+- **Live HTTPS (`jr-test.rkhyg.xyz`, c=4, n=200):** `jr.rkhyg.xyz` 19.6 RPS /
+  p50 150.67 ms vs `jr-test.rkhyg.xyz` 591.7 RPS / p50 4.84 ms (30x throughput,
+  31x lower p50).
+- **Cache invalidation:** payload is cached on `PRAGMA data_version` +
+  capability-file mtime; touching the limits file forces exactly one rebuild
+  (19.7 ms) and returns to 2 ms afterwards.
+- **Single writer preserved:** the gateway opens SQLite read-only
+  (`query_only=ON`) and issues no mutating statement; `/var/lib/9router` and
+  port `20128` were never touched.
+
