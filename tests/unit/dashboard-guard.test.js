@@ -235,6 +235,25 @@ describe("dashboard guard local-only access", () => {
     expect(response.body.error).toBe("Local only: CLI token required");
   });
 
+  it("lets the gateway usage ingestion route reach its own secret check", async () => {
+    // Machine-to-machine: no dashboard session, no API key. The route itself
+    // authenticates x-gateway-secret and fails closed, so the guard must not
+    // answer 401 before it can run.
+    mocks.getSettings.mockResolvedValue({ requireLogin: true });
+
+    const response = await proxy(request("/api/internal/gateway-usage", { method: "POST" }));
+
+    expect(response).toBe(mocks.nextResponse);
+  });
+
+  it("keeps every other internal API path behind the dashboard session", async () => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: true });
+
+    const response = await proxy(request("/api/internal/other", { method: "POST" }));
+
+    expect(response.status).toBe(401);
+  });
+
   it("rejects local-only route on loopback when requireLogin=true and no JWT", async () => {
     const response = await proxy(localRequest("/api/mcp/filesystem/sse", {
       host: "localhost:20128",
