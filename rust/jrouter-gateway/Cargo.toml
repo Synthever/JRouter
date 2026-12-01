@@ -15,7 +15,10 @@ jrouter-core = { path = "../jrouter-core" }
 axum = { version = "0.8", features = ["http1", "tokio", "query"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
 tower = "0.5"
-reqwest = { version = "0.12", default-features = false, features = ["stream", "json"] }
+# `default-features = false` drops TLS entirely: every https:// upstream then
+# fails at request time with "error sending request" (no TLS backend), which is
+# invisible until you notice every native attempt falling back to the proxy.
+reqwest = { version = "0.12", default-features = false, features = ["stream", "json", "rustls-tls", "http2"] }
 http = "1"
 bytes = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }

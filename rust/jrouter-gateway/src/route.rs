@@ -94,6 +94,9 @@ pub enum ProxyReason {
     OAuthConnection,
     Buffered,
     UnsupportedPair,
+    /// Rotation across several accounts is the app's job; picking one account
+    /// here would report the first account's error and skip the healthy ones.
+    MultipleConnections,
 }
 
 impl ProxyReason {
@@ -106,6 +109,7 @@ impl ProxyReason {
             Self::OAuthConnection => "connection uses an OAuth token",
             Self::Buffered => "non-streaming request",
             Self::UnsupportedPair => "response translation for this pair is not ported",
+            Self::MultipleConnections => "provider has several accounts (rotation stays in the app)",
         }
     }
 }
@@ -227,6 +231,14 @@ pub fn plan(
     };
     if connections.is_empty() {
         return Route::Proxy(ProxyReason::NoConnection);
+    }
+    // With more than one account the app rotates between them: on a depleted or
+    // rate-limited account Node moves to the next one, while a single native
+    // attempt would surface that account's error and pay a failing round trip.
+    // Measured with `river` (50 accounts): native hit a 402 account and fell
+    // back on every request. Serve natively only what has nothing to rotate.
+    if connections.len() > 1 {
+        return Route::Proxy(ProxyReason::MultipleConnections);
     }
 
     // Most preferred connection first (the query orders by priority). Prefer one

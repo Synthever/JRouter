@@ -5,6 +5,7 @@
 //! runtimes cannot disagree. The Next.js process stays the only writer.
 
 mod auth;
+mod breaker;
 mod caps;
 mod catalog;
 mod chat;
@@ -37,6 +38,8 @@ pub struct AppState {
     /// capability files are rewritten, so the response is rebuilt on those two
     /// signals and served from memory otherwise.
     pub payload_cache: Arc<std::sync::Mutex<Option<(PayloadKey, Value)>>>,
+    /// Stops retrying providers that systematically reject native requests.
+    pub native_breaker: breaker::NativeBreaker,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -67,6 +70,7 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         caps: Arc::new(caps),
         http,
         payload_cache: Arc::new(std::sync::Mutex::new(None)),
+        native_breaker: breaker::NativeBreaker::default(),
     };
 
     let bind = state.config.bind;

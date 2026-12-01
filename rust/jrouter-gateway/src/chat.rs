@@ -78,9 +78,18 @@ pub async fn chat(State(state): State<AppState>, request: Request<Body>) -> Resp
         "serving /v1/chat/completions natively"
     );
     match stream_native(&state, &plan, &raw_body, &parts.headers, presented.as_deref()).await {
-        Ok(response) => response,
+        Ok(response) => {
+            state.native_breaker.record_success(&plan.provider_id);
+            response
+        }
         Err(message) => {
-            tracing::warn!(error = %message, provider = %plan.provider_id, "native chat failed, proxying");
+            let tripped = state.native_breaker.record_failure(&plan.provider_id);
+            tracing::warn!(
+                error = %message,
+                provider = %plan.provider_id,
+                tripped,
+                "native chat failed, proxying"
+            );
             proxy::forward_parts(State(state), parts, raw_body).await
         }
     }
@@ -116,7 +125,15 @@ fn decide(state: &AppState, presented: Option<&str>, raw_body: &[u8]) -> Option<
     let model = body.get("model").and_then(Value::as_str)?;
     let stream = body.get("stream").and_then(Value::as_bool).unwrap_or(false);
     match route::plan(&state.db, model, CLIENT_FORMAT, true, stream) {
-        Route::Native(plan) => Some(*plan),
+        Route::Native(plan) => {
+            // A provider that keeps rejecting native requests would otherwise
+            // pay a failing round trip on every call before falling back.
+            if !state.native_breaker.allows(&plan.provider_id) {
+                tracing::debug!(provider = %plan.provider_id, "native path paused for provider");
+                return None;
+            }
+            Some(*plan)
+        }
         Route::Proxy(reason) => {
             tracing::debug!(reason = reason.label(), "chat request stays with the app server");
             None
