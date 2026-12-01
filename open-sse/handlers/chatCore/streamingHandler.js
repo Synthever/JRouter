@@ -1,7 +1,7 @@
 import { FORMATS } from "../../translator/formats.js";
 import { needsTranslation } from "../../translator/index.js";
 import { createSSETransformStreamWithLogger, createPassthroughStreamWithLogger } from "../../utils/stream.js";
-import { pipeWithDisconnect } from "../../utils/streamHandler.js";
+import { pipeWithDisconnect, guardEmptyUpstream } from "../../utils/streamHandler.js";
 import { PROVIDERS } from "../../config/providers.js";
 import { HTTP_STATUS, STREAM_STALL_TIMEOUT_MS } from "../../config/runtimeConfig.js";
 import { buildAbortedResponsesTerminalBytes } from "../../utils/responsesStreamHelpers.js";
@@ -81,6 +81,26 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     };
   }
 
+  const stallTimeoutMs = PROVIDERS[provider]?.stallTimeoutMs || STREAM_STALL_TIMEOUT_MS;
+
+  // A 200 with an empty body is not a success: nothing would ever reach the
+  // client, and the account-rotation loop (which only runs for a failed
+  // result) would never see it. Peek before committing so this stays a
+  // request-level failure and the next account/model can answer instead.
+  const guarded = await guardEmptyUpstream(providerResponse, { timeoutMs: stallTimeoutMs });
+  if (guarded.empty) {
+    const reason = guarded.timedOut
+      ? "upstream sent no data before the stall timeout"
+      : "upstream returned an empty stream";
+    if (log?.errorLine) log.errorLine(reqTag, "✗", `EMPTY 502 · ${provider}/${model} · ${Date.now() - requestStartTime}ms\n    ${reason}`);
+    else console.warn(`[STREAM] ${provider} | ${model} | ${reason}`);
+    streamController?.handleError?.(new Error(reason));
+    // The caller wraps this with the provider/model context; keep it bare so the
+    // client does not read the pair twice.
+    return { success: false, status: HTTP_STATUS.BAD_GATEWAY, error: reason };
+  }
+  const upstreamResponse = guarded.response;
+
   const transformStream = buildTransformStream({ provider, sourceFormat, targetFormat, userAgent, reqLogger, toolNameMap, customToolNames, model, connectionId, body, onStreamComplete, apiKey, credentials });
 
   // Terminal bytes when the stream aborts after HTTP 200 was already sent, so the
@@ -91,8 +111,7 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
   const onAbortTerminal = isResponsesPassthrough
     ? buildAbortedResponsesTerminalBytes
     : (message) => buildStreamErrorBytes(HTTP_STATUS.GATEWAY_TIMEOUT, message, sourceFormat);
-  const stallTimeoutMs = PROVIDERS[provider]?.stallTimeoutMs || STREAM_STALL_TIMEOUT_MS;
-  const transformedBody = pipeWithDisconnect(providerResponse, transformStream, streamController, onAbortTerminal, stallTimeoutMs);
+  const transformedBody = pipeWithDisconnect(upstreamResponse, transformStream, streamController, onAbortTerminal, stallTimeoutMs);
 
   saveRequestDetail(buildRequestDetail({
     provider, model, connectionId,

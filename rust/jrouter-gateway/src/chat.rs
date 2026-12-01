@@ -23,6 +23,11 @@ use crate::{AppState, auth, proxy, sse};
 /// `/v1/messages`, and every other client shape keeps the Node fallback.
 const CLIENT_FORMAT: &str = "openai";
 const ENDPOINT: &str = "/v1/chat/completions";
+/// How long the first upstream byte may take before the request is handed back
+/// to the app (which owns retry policy).
+const PEEK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+/// Keep at most this much of an all-whitespace prologue before streaming it.
+const MAX_PEEK_BYTES: usize = 64 * 1024;
 
 pub async fn chat(State(state): State<AppState>, request: Request<Body>) -> Response {
     let presented = {
@@ -229,11 +234,48 @@ async fn stream_native(
         return Err(format!("upstream returned {status}"));
     }
 
-    let ctx = StreamCtx {
-        upstream: Box::pin(upstream.bytes_stream().map(|chunk| chunk.map_err(|e| e.to_string()))),
-        buffer: Vec::new(),
-        state: ResponseState::default(),
-        usage: None,
+    let ctx = {
+        // An upstream can answer 200 and then send nothing at all (Antigravity
+        // does this when an account is out of quota). Streaming that through
+        // would hand the client a successful, empty response — and the app,
+        // which owns account rotation, would never learn about it. Read far
+        // enough to tell "has content" from "empty", then hand the request
+        // back to the proxy so the app can retry another account.
+        let mut upstream_stream =
+            Box::pin(upstream.bytes_stream().map(|chunk| chunk.map_err(|e| e.to_string())));
+        let mut pending: Vec<Bytes> = Vec::new();
+        let mut peeked = 0usize;
+        let mut has_payload = false;
+        loop {
+            let next = tokio::time::timeout(PEEK_TIMEOUT, upstream_stream.next()).await;
+            let Ok(next) = next else {
+                return Err("upstream sent no data before the peek timeout".to_string());
+            };
+            let Some(item) = next else { break };
+            let chunk = item?;
+            peeked += chunk.len();
+            pending.push(chunk.clone());
+            if chunk.iter().any(|byte| !byte.is_ascii_whitespace()) {
+                has_payload = true;
+                break;
+            }
+            if peeked >= MAX_PEEK_BYTES {
+                has_payload = true;
+                break;
+            }
+        }
+        if !has_payload {
+            return Err(format!(
+                "upstream returned an empty stream ({peeked} bytes)"
+            ));
+        }
+        let rest = stream::iter(pending.into_iter().map(Ok::<Bytes, String>)).chain(upstream_stream);
+        StreamCtx {
+            upstream: Box::pin(rest),
+            buffer: Vec::new(),
+            state: ResponseState::default(),
+            usage: None,
+        }
     };
 
     let report = UsageReport {

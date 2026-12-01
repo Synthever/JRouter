@@ -177,18 +177,114 @@ export function createDisconnectAwareStream(transformStream, streamController, o
 }
 
 /**
- * Pipe provider response through transform with disconnect detection.
+ * Read the upstream body far enough to tell "answered with content" from
+ * "answered 200 and closed empty".
  *
- * Stall watchdog tracks raw upstream byte activity, not transform output.
- * Reasoning models (Claude thinking via Kiro, etc.) can produce zero SSE
- * output for long stretches while partial EventStream frames keep arriving.
- * Measuring stall on the transform output caused false stalls and the
- * "failed to pipe response" error in Next.
+ * Some providers (Antigravity seen in the wild) reply 200 with an empty body
+ * when the account is out of quota. Piping that straight through hands the
+ * client a successful response with no frames at all — the caller sees
+ * "empty stream, no finish_reason" and has nothing to react to, while the
+ * account rotation that exists for 429/5xx never runs because the status was
+ * 200.
  *
- * Any upstream chunk resets the timer. If no bytes arrive for
- * STREAM_STALL_TIMEOUT_MS, abort the underlying fetch via the controller.
- *
- * @param {Response} providerResponse - Response from provider
+ * Peeking happens before any byte reaches the client, so an empty upstream is
+ * still a *request-level* failure and can fall back to the next account.
+ * Returns `{ empty: true }` when nothing was sent, otherwise the same response
+ * with a body that replays the peeked bytes and then streams the rest.
+ */
+export async function guardEmptyUpstream(providerResponse, { timeoutMs = STREAM_STALL_TIMEOUT_MS, maxPeekBytes = 64 * 1024 } = {}) {
+  const body = providerResponse?.body;
+  if (!body) return { empty: true };
+
+  const reader = body.getReader();
+  const chunks = [];
+  let bytes = 0;
+  let hasPayload = false;
+  let timedOut = false;
+
+  try {
+    const deadline = Date.now() + timeoutMs;
+    while (bytes < maxPeekBytes) {
+      const read = reader.read();
+      const remaining = Math.max(0, deadline - Date.now());
+      let timer = null;
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ timeout: true }), remaining);
+      });
+      const result = await Promise.race([read, timeout]);
+      clearTimeout(timer);
+
+      if (result.timeout) {
+        // A pending read that we no longer await must not surface as an
+        // unhandled rejection once the reader is cancelled below.
+        read.catch(() => { });
+        timedOut = true;
+        break;
+      }
+      if (result.done) break;
+
+      chunks.push(result.value);
+      bytes += result.value?.length || 0;
+      if (hasNonWhitespace(result.value)) {
+        hasPayload = true;
+        break;
+      }
+    }
+  } catch {
+    // A read error is handled by the streaming path (stall/disconnect); treat
+    // it as empty only when nothing at all was received.
+  }
+
+  if (!hasPayload) {
+    reader.cancel().catch(() => { });
+    dbg("STREAM", `empty upstream body | peeked=${bytes}B | timedOut=${timedOut}`);
+    return { empty: true, timedOut };
+  }
+
+  const replay = new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(chunk);
+    },
+    async pull(controller) {
+      try {
+        const { value, done } = await reader.read();
+        if (done) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(value);
+      } catch (error) {
+        controller.error(error);
+      }
+    },
+    cancel(reason) {
+      reader.cancel(reason).catch(() => { });
+    },
+  });
+
+  return {
+    empty: false,
+    response: new Response(replay, {
+      status: providerResponse.status,
+      statusText: providerResponse.statusText,
+      headers: providerResponse.headers,
+    }),
+  };
+}
+
+function hasNonWhitespace(chunk) {
+  if (!chunk?.length) return false;
+  for (let i = 0; i < chunk.length; i++) {
+    const code = chunk[i];
+    // 0x20 space, 0x09 tab, 0x0a LF, 0x0d CR
+    if (code !== 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) return true;
+  }
+  return false;
+}
+
+/**
+ * Pipe the upstream through the transform, surfacing disconnects and stalls.
+ * @param {Response} providerResponse - Upstream response
  * @param {TransformStream} transformStream - Transform stream for SSE
  * @param {object} streamController - Stream controller from createStreamController
  */

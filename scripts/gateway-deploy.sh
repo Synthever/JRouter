@@ -17,6 +17,14 @@ CADDYFILE=${CADDYFILE:-/etc/caddy/Caddyfile}
 echo "==> building release binary"
 ( cd "$REPO/rust" && cargo build --release -p jrouter-gateway )
 
+# Pin the running build to a commit: a later `cargo build` in the working tree
+# must never change what the service runs without a deploy.
+SHA=$(git -C "$REPO" rev-parse --short HEAD)
+BIN_DIR=/opt/jrouter-gateway
+mkdir -p "$BIN_DIR"
+install -m 0755 "$REPO/rust/target/release/jrouter-gateway" "$BIN_DIR/jrouter-gateway-$SHA"
+echo "==> pinned build: $BIN_DIR/jrouter-gateway-$SHA"
+
 echo "==> installing unit $UNIT"
 cat > "$UNIT" <<EOF
 [Unit]
@@ -30,7 +38,8 @@ WorkingDirectory=$REPO
 EnvironmentFile=/root/.config/jrouter-test/env
 Environment=GATEWAY_BIND=127.0.0.1:$GATEWAY_PORT
 Environment=GATEWAY_NEXT_UPSTREAM=http://127.0.0.1:$APP_PORT
-ExecStart=$REPO/rust/target/release/jrouter-gateway
+# Pinned build: commit $SHA (scripts/gateway-deploy.sh copies the binary here).
+ExecStart=$BIN_DIR/jrouter-gateway-$SHA
 Restart=always
 RestartSec=2
 StandardOutput=journal
