@@ -1,68 +1,104 @@
 #!/usr/bin/env bash
-# Deploy the Axum /v1 gateway for the test instance (jr-test.rkhyg.xyz).
+# Deploy the Axum /v1 gateway.
 #
-# Idempotent: rebuilds the release binary, installs/refreshes the systemd unit,
-# rewrites ONLY the jr-test.rkhyg.xyz site block in the Caddyfile, validates it,
-# and reloads Caddy. The production instance (jr.rkhyg.xyz / port 20128) is never
-# touched.
+#   scripts/gateway-deploy.sh --target test     # jr-test.rkhyg.xyz  (gateway :20140)
+#   scripts/gateway-deploy.sh --target prod     # jr.rkhyg.xyz       (gateway :20141)
+#
+# Flags: --skip-build (reuse rust/target/release), --skip-caddy, --verify-only,
+#        --dry-run (print the unit and the Caddy block, change nothing).
+#
+# Idempotent: build -> pin the binary to the commit -> (re)write the unit ->
+# rewrite ONLY that target's Caddy site block -> validate -> reload -> verify.
 set -euo pipefail
 
 REPO=${REPO:-/root/to-rust/JRouter}
-DOMAIN=${DOMAIN:-jr-test.rkhyg.xyz}
-GATEWAY_PORT=${GATEWAY_PORT:-20140}
-APP_PORT=${APP_PORT:-20139}
-UNIT=/etc/systemd/system/jrouter-test-gateway.service
+TARGET=test
+SKIP_BUILD=0
+SKIP_CADDY=0
+VERIFY_ONLY=0
+DRY_RUN=0
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --target) TARGET=${2:?--target needs test|prod}; shift 2 ;;
+    --skip-build) SKIP_BUILD=1; shift ;;
+    --skip-caddy) SKIP_CADDY=1; shift ;;
+    --verify-only) VERIFY_ONLY=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+
 CADDYFILE=${CADDYFILE:-/etc/caddy/Caddyfile}
-
-echo "==> building release binary"
-( cd "$REPO/rust" && cargo build --release -p jrouter-gateway )
-
-# Pin the running build to a commit: a later `cargo build` in the working tree
-# must never change what the service runs without a deploy.
-SHA=$(git -C "$REPO" rev-parse --short HEAD)
 BIN_DIR=/opt/jrouter-gateway
-mkdir -p "$BIN_DIR"
-install -m 0755 "$REPO/rust/target/release/jrouter-gateway" "$BIN_DIR/jrouter-gateway-$SHA"
-echo "==> pinned build: $BIN_DIR/jrouter-gateway-$SHA"
 
-echo "==> installing unit $UNIT"
-cat > "$UNIT" <<EOF
-[Unit]
-Description=JRouter /v1 Gateway (Axum, Rust) - test instance
-After=network-online.target jrouter-test.service
-Wants=jrouter-test.service
+case "$TARGET" in
+  test)
+    DOMAIN=${DOMAIN:-jr-test.rkhyg.xyz}
+    GATEWAY_PORT=${GATEWAY_PORT:-20140}
+    APP_PORT=${APP_PORT:-20139}
+    UNIT=/etc/systemd/system/jrouter-test-gateway.service
+    UNIT_NAME=jrouter-test-gateway.service
+    ENV_FILE=${ENV_FILE:-/root/.config/jrouter-test/env}
+    KEY_DB=${KEY_DB:-/var/lib/9router-test/db/data.sqlite}
+    DESCRIPTION="JRouter /v1 Gateway (Axum, Rust) - test instance"
+    CADDY_STYLE=all_v1
+    ;;
+  prod)
+    DOMAIN=${DOMAIN:-jr.rkhyg.xyz}
+    GATEWAY_PORT=${GATEWAY_PORT:-20141}
+    APP_PORT=${APP_PORT:-20128}
+    UNIT=/etc/systemd/system/jrouter-gateway.service
+    UNIT_NAME=jrouter-gateway.service
+    ENV_FILE=${ENV_FILE:-/root/.config/jrouter-gateway/env}
+    KEY_DB=${KEY_DB:-/var/lib/9router/db/data.sqlite}
+    DESCRIPTION="JRouter /v1 Gateway (Axum, Rust) - production, read-only DB"
+    CADDY_STYLE=served_paths
+    ;;
+  *) echo "unknown target: $TARGET (expected test|prod)" >&2; exit 2 ;;
+esac
 
-[Service]
-Type=simple
-WorkingDirectory=$REPO
-EnvironmentFile=/root/.config/jrouter-test/env
-Environment=GATEWAY_BIND=127.0.0.1:$GATEWAY_PORT
-Environment=GATEWAY_NEXT_UPSTREAM=http://127.0.0.1:$APP_PORT
-# Pinned build: commit $SHA (scripts/gateway-deploy.sh copies the binary here).
-ExecStart=$BIN_DIR/jrouter-gateway-$SHA
-Restart=always
-RestartSec=2
-StandardOutput=journal
-StandardError=journal
+unit_text() {
+  local sha=$1
+  echo "[Unit]"
+  echo "Description=$DESCRIPTION"
+  echo "After=network-online.target"
+  echo "Wants=network-online.target"
+  echo
+  echo "[Service]"
+  echo "Type=simple"
+  echo "WorkingDirectory=$REPO"
+  echo "EnvironmentFile=$ENV_FILE"
+  if [ "$TARGET" = "test" ]; then
+    # The test unit keeps its bind/upstream in the unit; production keeps them
+    # in the env file so a port change never rewrites the unit.
+    echo "Environment=GATEWAY_BIND=127.0.0.1:$GATEWAY_PORT"
+    echo "Environment=GATEWAY_NEXT_UPSTREAM=http://127.0.0.1:$APP_PORT"
+  fi
+  echo "# Pinned build: commit $sha (scripts/gateway-deploy.sh copies the binary here)."
+  echo "ExecStart=$BIN_DIR/jrouter-gateway-$sha"
+  echo "Restart=always"
+  echo "RestartSec=2"
+  echo "StandardOutput=journal"
+  echo "StandardError=journal"
+  echo
+  echo "[Install]"
+  echo "WantedBy=multi-user.target"
+}
 
-[Install]
-WantedBy=multi-user.target
-EOF
+caddy_block() {
+  python3 "$REPO/scripts/caddy-site-block.py" "$CADDY_STYLE" "$DOMAIN" "$GATEWAY_PORT" "$APP_PORT"
+}
 
-systemctl daemon-reload
-systemctl enable jrouter-test-gateway.service >/dev/null
-systemctl restart jrouter-test-gateway.service
-sleep 1
-systemctl is-active jrouter-test-gateway.service
-
-echo "==> rewriting the $DOMAIN site block"
-cp "$CADDYFILE" "/root/.config/caddy/Caddyfile.bak.$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
-python3 - "$CADDYFILE" "$DOMAIN" "$GATEWAY_PORT" "$APP_PORT" <<'PY'
+replace_site_block() {
+  # Replaces only that domain's block; the rest of the Caddyfile is untouched.
+  python3 - "$CADDYFILE" "$DOMAIN" <<'PY'
 import sys
 
-path, domain, gateway_port, app_port = sys.argv[1:5]
-text = open(path).read()
-lines = text.split("\n")
+path, domain = sys.argv[1:3]
+block = open("/tmp/Caddyfile.block").read().rstrip("\n")
+lines = open(path).read().split("\n")
 
 start = next((i for i, line in enumerate(lines) if line.strip() == f"{domain} {{"), None)
 if start is None:
@@ -78,41 +114,70 @@ for i in range(start, len(lines)):
 if end is None:
     sys.exit("unbalanced braces in the site block")
 
-block = f"""{domain} {{
-\tencode zstd gzip
-\theader {{
-\t\tStrict-Transport-Security "max-age=31536000"
-\t\tX-Content-Type-Options "nosniff"
-\t\tReferrer-Policy "strict-origin-when-cross-origin"
-\t\t-Server
-\t}}
-\thandle /v1/* {{
-\t\treverse_proxy 127.0.0.1:{gateway_port} {{
-\t\t\tflush_interval -1
-\t\t}}
-\t}}
-\thandle /v1beta/* {{
-\t\treverse_proxy 127.0.0.1:{gateway_port} {{
-\t\t\tflush_interval -1
-\t\t}}
-\t}}
-\thandle {{
-\t\treverse_proxy 127.0.0.1:{app_port} {{
-\t\t\tflush_interval -1
-\t\t}}
-\t}}
-}}"""
-
-out = "\n".join(lines[:start]) + "\n" + block + "\n" + "\n".join(lines[end + 1 :])
+out = "\n".join(lines[:start]) + "\n" + block + "\n" + "\n".join(lines[end + 1:])
 open("/tmp/Caddyfile.new", "w").write(out)
 print("wrote /tmp/Caddyfile.new")
 PY
+}
 
-caddy validate --config /tmp/Caddyfile.new --adapter caddyfile
-install -m 0644 /tmp/Caddyfile.new "$CADDYFILE"
-systemctl reload caddy
+verify() {
+  echo "==> health checks ($DOMAIN)"
+  curl -fsS "http://127.0.0.1:$GATEWAY_PORT/healthz" >/dev/null && echo "  gateway /healthz      OK"
+  curl -fsS "https://$DOMAIN/api/health" >/dev/null && echo "  app     /api/health   OK"
+  curl -fsS "https://$DOMAIN/v1/models" >/dev/null && echo "  /v1/models            OK"
+  if [ -f "$KEY_DB" ]; then
+    local key
+    key=$(sqlite3 "$KEY_DB" "SELECT key FROM apiKeys ORDER BY createdAt LIMIT 1" 2>/dev/null || true)
+    if [ -n "${key:-}" ]; then
+      node "$REPO/scripts/parity-v1-models.mjs" \
+        --gateway "http://127.0.0.1:$GATEWAY_PORT" \
+        --upstream "http://127.0.0.1:$APP_PORT" \
+        --key "$key" --invalid-key "sk-nope-invalid" | sed 's/^/  /'
+    fi
+  fi
+}
 
-echo "==> health checks"
-curl -fsS "https://$DOMAIN/api/health" >/dev/null && echo "app   /api/health  OK"
-curl -fsS "http://127.0.0.1:$GATEWAY_PORT/healthz" >/dev/null && echo "gateway /healthz   OK"
-curl -fsS "https://$DOMAIN/v1/models" >/dev/null && echo "/v1/models        OK"
+SHA=$(git -C "$REPO" rev-parse --short HEAD)
+
+if [ "$VERIFY_ONLY" = "1" ]; then
+  verify
+  exit 0
+fi
+
+if [ "$DRY_RUN" = "1" ]; then
+  echo "--- unit ($UNIT) ---"
+  unit_text "$SHA"
+  echo "--- caddy block for $DOMAIN ---"
+  caddy_block
+  exit 0
+fi
+
+if [ "$SKIP_BUILD" = "0" ]; then
+  echo "==> building release binary"
+  ( cd "$REPO/rust" && cargo build --release -p jrouter-gateway )
+fi
+
+mkdir -p "$BIN_DIR"
+install -m 0755 "$REPO/rust/target/release/jrouter-gateway" "$BIN_DIR/jrouter-gateway-$SHA"
+echo "==> pinned build: $BIN_DIR/jrouter-gateway-$SHA"
+
+echo "==> installing unit $UNIT"
+unit_text "$SHA" > "$UNIT"
+systemctl daemon-reload
+systemctl enable "$UNIT_NAME" >/dev/null
+systemctl restart "$UNIT_NAME"
+sleep 1
+systemctl is-active "$UNIT_NAME"
+
+if [ "$SKIP_CADDY" = "0" ]; then
+  echo "==> rewriting the $DOMAIN site block"
+  mkdir -p /root/.config/caddy
+  cp "$CADDYFILE" "/root/.config/caddy/Caddyfile.bak.${TARGET}.$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
+  caddy_block > /tmp/Caddyfile.block
+  replace_site_block
+  caddy validate --config /tmp/Caddyfile.new --adapter caddyfile
+  install -m 0644 /tmp/Caddyfile.new "$CADDYFILE"
+  systemctl reload caddy
+fi
+
+verify
