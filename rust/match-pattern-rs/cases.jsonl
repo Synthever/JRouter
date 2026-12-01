@@ -1,0 +1,127 @@
+{"fn":"matchPattern","args":["x",{"a":"b"}],"ok":false}
+{"fn":"matchPattern","args":[0,{}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[true,null],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":["x",{}],"ok":false}
+{"fn":"matchPattern","args":[{},{"a":{"b":"c"}}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[[],0],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{},"x"],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[[],"x"],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[["a",1],true],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[["a",1],{}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[0,true],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":["x",true],"ok":false}
+{"fn":"matchPattern","args":[["a",1],null],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[[],[]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[true,"x"],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{},null],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[0,[]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[0,{"a":{"b":"c"}}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[[],true],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"a":"b"},["a",1]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[["a",1],0],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"a":{"b":"c"}},{"a":"b"}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[0,{"a":"b"}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[null,"x"],"error":"Cannot read properties of null (reading 'split')"}
+{"fn":"matchPattern","args":[{"a":"b"},null],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"a":{"b":"c"}},null],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[null,null],"error":"Cannot read properties of null (reading 'split')"}
+{"fn":"matchPattern","args":[[],{"a":"b"}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":["x","X"],"ok":true}
+{"fn":"matchPattern","args":[[],{"a":{"b":"c"}}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":["x",null],"ok":false}
+{"fn":"matchPattern","args":[{"a":{"b":"c"}},{"a":{"b":"c"}}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":["x",{"a":{"b":"c"}}],"ok":false}
+{"fn":"matchPattern","args":[{},[]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"a":{"b":"c"}},0],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[0,0],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[["a",1],{"a":"b"}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{},{}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[0,["a",1]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"a":"b"},"x"],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[true,{"a":"b"}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[null,["a",1]],"error":"Cannot read properties of null (reading 'split')"}
+{"fn":"matchPattern","args":[{"a":"b"},true],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[["a",1],["a",1]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"a":{"b":"c"}},[]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[["a",1],{"a":{"b":"c"}}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[0,null],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[[],null],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"a":{"b":"c"}},["a",1]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[true,true],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"a":"b"},[]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[true,["a",1]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[null,{"a":"b"}],"error":"Cannot read properties of null (reading 'split')"}
+{"fn":"matchPattern","args":[{"a":{"b":"c"}},true],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[0,"x"],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":["x",[]],"ok":false}
+{"fn":"matchPattern","args":[{},true],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"a":"b"},{"a":{"b":"c"}}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":["x","x"],"ok":true}
+{"fn":"matchPattern","args":[true,0],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[true,[]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"a":{"b":"c"}},"x"],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[[],["a",1]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[null,0],"error":"Cannot read properties of null (reading 'split')"}
+{"fn":"matchPattern","args":[["a",1],[]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":["x",["a",1]],"ok":false}
+{"fn":"matchPattern","args":[{},["a",1]],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"a":"b"},{}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":["x",0],"ok":false}
+{"fn":"matchPattern","args":[null,true],"error":"Cannot read properties of null (reading 'split')"}
+{"fn":"matchPattern","args":[null,{}],"error":"Cannot read properties of null (reading 'split')"}
+{"fn":"matchPattern","args":[{"a":"b"},0],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[null,[]],"error":"Cannot read properties of null (reading 'split')"}
+{"fn":"matchPattern","args":[true,{}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[true,{"a":{"b":"c"}}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"a":{"b":"c"}},{}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"a":"b"},{"a":"b"}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[null,{"a":{"b":"c"}}],"error":"Cannot read properties of null (reading 'split')"}
+{"fn":"matchPattern","args":[{},{"a":"b"}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[[],{}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{},0],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[["a",1],"x"],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6},{"a":"b"}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7},{"a":"b"}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":[[3,1,2],{"a":"b"}],"error":"pattern.split is not a function"}
+{"fn":"matchPattern","args":["x",{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"ok":false}
+{"fn":"matchPattern","args":["x",{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"ok":false}
+{"fn":"matchPattern","args":["x",[3,1,2]],"ok":false}
+{"fn":"matchPattern","args":["*claude*opus-5*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*sonnet-5*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*opus-4.6*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*opus-4.7*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*opus-4.8*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*sonnet-4.6*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*sonnet-4.7*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*haiku-5*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*haiku-4*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*opus-4*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*sonnet-4*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*haiku*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*opus*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*sonnet*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*fable*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*mythos*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude-3*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*claude*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gemini*image*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gemini-4-hydrogen*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gemini-4*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gemini-3.8*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gemini-3.7*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gemini-3*pro*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gemini-3*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gemini-2.5*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gemini-2*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gemini*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gemma*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*nanobanana*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gpt-6*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gpt-5*image*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gpt-5*codex*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gpt-5.4-mini*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gpt-5.4-nano*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gpt-5.4*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gpt-5.5*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gpt-5.6*","gpt-5.1"],"ok":false}
+{"fn":"matchPattern","args":["*gpt-5*","gpt-5.1"],"ok":true}

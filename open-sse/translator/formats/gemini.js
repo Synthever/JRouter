@@ -356,9 +356,66 @@ function ensureArrayItems(obj) {
   for (const v of Object.values(obj)) if (v && typeof v === "object") ensureArrayItems(v);
 }
 
+let _inHotSchema = false;
+let _cachedTranslatorRs = undefined;
+
+function isRustTranslatorEnabled() {
+  return (
+    typeof process !== "undefined" &&
+    process.env?.RUST_ANYTHING_MODE !== "old" &&
+    process.env?.RUST_ANYTHING_UNIT_TRANSLATOR !== "original"
+  );
+}
+
+function getRustTranslatorRs() {
+  if (!isRustTranslatorEnabled()) return null;
+  if (_cachedTranslatorRs !== undefined) return _cachedTranslatorRs;
+  try {
+    const p = globalThis.process;
+    const m = p?.getBuiltinModule?.("node:module");
+    const path = p?.getBuiltinModule?.("node:path");
+    if (!m || !path) {
+      _cachedTranslatorRs = null;
+      return null;
+    }
+    const at = import.meta.dirname
+      ? path.join(import.meta.dirname, "../../../rust/translator-rs/index.cjs")
+      : path.join(p.cwd(), "rust/translator-rs/index.cjs");
+    _cachedTranslatorRs = m.createRequire(at)(at);
+  } catch (e) {
+    if (globalThis.process?.env?.RUST_ANYTHING_MODE === "new") throw e;
+    _cachedTranslatorRs = null;
+  }
+  return _cachedTranslatorRs;
+}
+
+function syncObjectInPlace(target, updated) {
+  if (!updated || typeof updated !== "object" || updated === target) return target;
+  for (const key of Object.keys(target)) {
+    if (!Object.prototype.hasOwnProperty.call(updated, key)) {
+      delete target[key];
+    }
+  }
+  for (const [key, value] of Object.entries(updated)) {
+    target[key] = value;
+  }
+  return target;
+}
+
 // Clean JSON Schema for Antigravity API compatibility - removes unsupported keywords recursively
 export function cleanJSONSchemaForAntigravity(schema) {
   if (!schema || typeof schema !== "object") return schema;
+
+  const rs = !_inHotSchema && !Array.isArray(schema) ? getRustTranslatorRs() : null;
+  if (rs?.cleanJSONSchemaForAntigravityHot) {
+    _inHotSchema = true;
+    try {
+      const updated = rs.cleanJSONSchemaForAntigravityHot(schema);
+      return syncObjectInPlace(schema, updated);
+    } finally {
+      _inHotSchema = false;
+    }
+  }
 
   // Mutate directly (schema is only used once per request)
   let cleaned = schema;

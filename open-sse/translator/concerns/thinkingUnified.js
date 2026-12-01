@@ -5,7 +5,17 @@
 import { getCapabilitiesForModel } from "../../providers/capabilities.js";
 import { getThinkingLevels } from "../../providers/thinkingLevels.js";
 import { PROVIDERS } from "../../providers/index.js";
-import { LEVEL_TO_BUDGET, budgetToLevel, effortToBudget, effortToThinkingLevel } from "./thinking.js";
+import {
+  LEVEL_TO_BUDGET,
+  budgetToLevel,
+  effortToBudget,
+  effortToThinkingLevel,
+  stripThinkingSuffix,
+  parseSuffix,
+  extractThinking,
+} from "./thinking.js";
+
+export { stripThinkingSuffix, parseSuffix, extractThinking };
 
 // Map a target wire-format to its native thinking format (when capability has none).
 const FORMAT_TO_NATIVE = {
@@ -21,86 +31,6 @@ const FORMAT_TO_NATIVE = {
   kiro: "kiro",
   commandcode: "commandcode",
 };
-
-// Strip a trailing thinking suffix "model(value)" → "model" (no-op when absent).
-export function stripThinkingSuffix(model) {
-  if (typeof model !== "string") return model;
-  const m = model.match(/^(.*)\([^()]+\)\s*$/);
-  return m ? m[1].trim() : model;
-}
-
-// Parse model-name suffix "model(value)" → { cleanModel, override }.
-// value: level name (high) | number (8192) | auto | none. null override when absent.
-export function parseSuffix(model) {
-  if (typeof model !== "string") return { cleanModel: model, override: null };
-  const m = model.match(/^(.*)\(([^()]+)\)\s*$/);
-  if (!m) return { cleanModel: model, override: null };
-  const cleanModel = m[1].trim();
-  const raw = m[2].trim().toLowerCase();
-  if (raw === "none" || raw === "off") return { cleanModel, override: { mode: "none" } };
-  if (raw === "auto") return { cleanModel, override: { mode: "auto" } };
-  if (raw === "ultra") return { cleanModel, override: { mode: "level", level: raw } };
-  if (/^\d+$/.test(raw)) return { cleanModel, override: { mode: "budget", budget: Number(raw) } };
-  if (LEVEL_TO_BUDGET[raw] !== undefined) return { cleanModel, override: { mode: "level", level: raw } };
-  return { cleanModel, override: null };
-}
-
-// Extract unified thinking intent from a request body (post-translation, mixed shapes).
-// Returns { mode, budget?, level? } or null when no thinking intent present.
-export function extractThinking(body) {
-  if (!body || typeof body !== "object") return null;
-
-  // Claude output_config.effort (explicit) — priority over adaptive thinking
-  const oc = body.output_config?.effort;
-  if (typeof oc === "string" && oc) {
-    const e = oc.toLowerCase();
-    if (e === "none" || e === "off") return { mode: "none" };
-    if (e === "auto") return { mode: "auto" };
-    return { mode: "level", level: e };
-  }
-
-  // OpenAI chat / Responses shape — check effort first (zai sends both thinking object and reasoning.effort)
-  const effort = body.reasoning_effort ?? (typeof body.reasoning === "object" ? body.reasoning?.effort : null);
-  if (typeof effort === "string" && effort) {
-    const e = effort.toLowerCase();
-    if (e === "none" || e === "off") return { mode: "none" };
-    if (e === "auto") return { mode: "auto" };
-    return { mode: "level", level: e };
-  }
-
-  // Claude shape
-  const t = body.thinking;
-  if (t && typeof t === "object") {
-    if (t.type === "disabled") return { mode: "none" };
-    if (t.type === "adaptive" || t.type === "enabled") {
-      const budget = Number(t.budget_tokens);
-      if (Number.isFinite(budget) && budget > 0) return { mode: "budget", budget };
-      return { mode: "auto" };
-    }
-  }
-
-  // Gemini shape (top-level, generationConfig, or request envelope)
-  const tc = body.thinkingConfig || body.generationConfig?.thinkingConfig || body.request?.generationConfig?.thinkingConfig;
-  if (tc && typeof tc === "object") {
-    if (typeof tc.thinkingLevel === "string") return { mode: "level", level: tc.thinkingLevel.toLowerCase() };
-    const tb = Number(tc.thinkingBudget);
-    if (Number.isFinite(tb)) {
-      if (tb === 0) return { mode: "none" };
-      if (tb < 0) return { mode: "auto" };
-      return { mode: "budget", budget: tb };
-    }
-  }
-
-  // Qwen shape
-  if (body.enable_thinking === false) return { mode: "none" };
-  if (body.enable_thinking === true) {
-    const tb = Number(body.thinking_budget);
-    if (Number.isFinite(tb) && tb > 0) return { mode: "budget", budget: tb };
-    return { mode: "auto" };
-  }
-
-  return null;
-}
 
 // Capture thinking intent from a body before format translation strips it.
 // Besides the effort, records whether an OpenAI-shaped client wants the thinking
@@ -430,12 +360,89 @@ function applyFormat(fmt, body, cfg, caps, supportedLevels, display) {
   }
 }
 
+let _inHot = false;
+let _cachedTranslatorRs = undefined;
+
+function isRustTranslatorEnabled() {
+  return (
+    typeof process !== "undefined" &&
+    process.env?.RUST_ANYTHING_MODE !== "old" &&
+    process.env?.RUST_ANYTHING_UNIT_TRANSLATOR !== "original"
+  );
+}
+
+function getRustTranslatorRs() {
+  if (!isRustTranslatorEnabled()) return null;
+  if (_cachedTranslatorRs !== undefined) return _cachedTranslatorRs;
+  try {
+    const p = globalThis.process;
+    const m = p?.getBuiltinModule?.("node:module");
+    const path = p?.getBuiltinModule?.("node:path");
+    if (!m || !path) {
+      _cachedTranslatorRs = null;
+      return null;
+    }
+    const at = import.meta.dirname
+      ? path.join(import.meta.dirname, "../../../rust/translator-rs/index.cjs")
+      : path.join(p.cwd(), "rust/translator-rs/index.cjs");
+    _cachedTranslatorRs = m.createRequire(at)(at);
+  } catch (e) {
+    if (globalThis.process?.env?.RUST_ANYTHING_MODE === "new") throw e;
+    _cachedTranslatorRs = null;
+  }
+  return _cachedTranslatorRs;
+}
+
+function readRuntimeCaps(provider, model) {
+  const cat = typeof globalThis !== "undefined" ? globalThis.__9rCatalogSource : null;
+  const lim = typeof globalThis !== "undefined" ? globalThis.__9rLimitOverrideSource : null;
+  if (!cat && !lim) return null;
+  const modalities = cat?.getModalities?.(provider, model) || null;
+  const catalogLimits = cat?.getLimits?.(provider, model) || null;
+  const manualLimits = lim?.getLimits?.(provider, model) || null;
+  if (!modalities && !catalogLimits && !manualLimits) return null;
+  return { modalities, catalogLimits, manualLimits };
+}
+
+function syncObjectInPlace(target, updated) {
+  if (!updated || typeof updated !== "object" || updated === target) return target;
+  for (const key of Object.keys(target)) {
+    if (!Object.prototype.hasOwnProperty.call(updated, key)) {
+      delete target[key];
+    }
+  }
+  for (const [key, value] of Object.entries(updated)) {
+    target[key] = value;
+  }
+  return target;
+}
+
 // Public entry: normalize thinking for the resolved target format.
 // Mutates and returns body. No-op when model has no reasoning capability.
 // `intent` is a pre-captured config (from captureThinking on the original body);
 // falls back to extracting from the current body when omitted.
 export function applyThinking(targetFormat, model, body, provider = null, intent = undefined) {
   if (!body || typeof body !== "object") return body;
+
+  const rs = !_inHot && !Array.isArray(body) ? getRustTranslatorRs() : null;
+  if (rs?.applyThinkingHot) {
+    const { cleanModel } = parseSuffix(model);
+    const runtimeCaps = readRuntimeCaps(provider, cleanModel);
+    _inHot = true;
+    try {
+      const updated = rs.applyThinkingHot(
+        targetFormat ?? null,
+        model,
+        body,
+        provider ?? null,
+        intent ?? null,
+        runtimeCaps
+      );
+      return syncObjectInPlace(body, updated);
+    } finally {
+      _inHot = false;
+    }
+  }
 
   const { cleanModel, override } = parseSuffix(model);
   const cfg = override || intent || extractThinking(body);

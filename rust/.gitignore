@@ -1,0 +1,3 @@
+target/
+!jrouter-core/data/
+!jrouter-core/data/**

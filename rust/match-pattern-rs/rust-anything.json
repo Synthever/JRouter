@@ -1,0 +1,67 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/root/to-rust/JRouter",
+  "unit": "open-sse/providers/pricing.js",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "match-pattern-rs",
+  "exports": [
+    {
+      "name": "matchPattern",
+      "file": "open-sse/providers/pricing.js",
+      "line": 409,
+      "params": [
+        {
+          "name": "pattern",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "model",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "isFreeModel",
+      "file": "open-sse/providers/pricing.js",
+      "line": 22,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "getPricingForModel",
+      "file": "open-sse/providers/pricing.js",
+      "line": 425,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "getDefaultPricing",
+      "file": "open-sse/providers/pricing.js",
+      "line": 455,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "formatCost",
+      "file": "open-sse/providers/pricing.js",
+      "line": 464,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "calculateCostFromTokens",
+      "file": "open-sse/providers/pricing.js",
+      "line": 475,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    }
+  ]
+}

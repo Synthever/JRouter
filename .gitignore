@@ -46,6 +46,12 @@ next-env.d.ts
 
 .bin/*
 data/
+# Generated Rust tables are build inputs baked into the crates with include_str!,
+# not local data. Keep them tracked so a clean checkout compiles.
+!rust/jrouter-core/data/
+!rust/jrouter-core/data/**
+!rust/jrouter-gateway/data/
+!rust/jrouter-gateway/data/**
 logs/*
 source/*
 .cursor/*

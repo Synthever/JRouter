@@ -31,6 +31,10 @@ const PUBLIC_API_PATHS = [
   "/api/auth/saml",
   "/api/version",
   "/api/settings/require-login",
+  // Machine-to-machine only: the Axum /v1 gateway posts usage here. The route
+  // authenticates with x-gateway-secret and refuses every call (503) when that
+  // secret is unset, so it is not an anonymous surface.
+  "/api/internal/gateway-usage",
 ];
 
 // Public top-level prefixes (LLM API endpoints with their own API key auth).

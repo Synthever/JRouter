@@ -1,0 +1,60 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/root/to-rust/JRouter",
+  "unit": "open-sse/providers/staticCapabilities.js",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "staticcapabilities-rs",
+  "exports": [
+    {
+      "name": "resolveStaticCapabilities",
+      "file": "open-sse/providers/staticCapabilities.js",
+      "line": 26,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "model",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "matchThinkingPattern",
+      "file": "open-sse/providers/staticCapabilities.js",
+      "line": 84,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "model",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}
