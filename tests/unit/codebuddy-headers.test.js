@@ -19,9 +19,14 @@ import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
 
 // Every provider that talks to a CodeBuddy gateway (same wire protocol and the
-// same x-codebuddy-request header) must attach the channel ids.
+// same x-codebuddy-request header) must attach the channel ids. The CN and
+// WorkBuddy hosts keep the generic hook; the intl host has its own official
+// identity family (see codebuddy-intl-request-identity.test.js).
 const CODEBUDDY_PROVIDERS = ["codebuddy-cn", "codebuddy-intl", "workbuddy"];
+const LEGACY_HOOK_PROVIDERS = ["codebuddy-cn", "workbuddy"];
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_ANY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HEX32 = /^[0-9a-f]{32}$/;
 const API_KEY_CRED = { apiKey: "sk-test-APIKEY", providerSpecificData: {} };
 const OAUTH_CRED = { accessToken: "tok-test-ACCESS", providerSpecificData: {} };
 
@@ -37,7 +42,9 @@ describe("CodeBuddy channel-check headers", () => {
     it(`${id} registers the codebuddyHeaders hook`, () => {
       expect(PROVIDERS[id].auth.hooks).toContain("codebuddyHeaders");
     });
+  }
 
+  for (const id of LEGACY_HOOK_PROVIDERS) {
     it(`${id} sends the plugin's id trio on a real executor request (apiKey)`, () => {
       const headers = getExecutor(id).buildHeaders(API_KEY_CRED, true);
       const ids = channelHeaders(headers);
@@ -70,6 +77,21 @@ describe("CodeBuddy channel-check headers", () => {
     });
   }
 
+  it("codebuddy-intl sends the official conversation family", () => {
+    const headers = getExecutor("codebuddy-intl").buildHeaders(API_KEY_CRED, true);
+    const ids = channelHeaders(headers);
+
+    // Official shapes: request id is hyphen-less 32-hex and mirrored into
+    // X-Conversation-Request-ID; the message id is a separate dashed UUID.
+    expect(ids.requestId).toMatch(HEX32);
+    expect(ids.conversationRequestId).toBe(ids.requestId);
+    expect(ids.conversationMessageId).toMatch(UUID_V4);
+    expect(ids.conversationMessageId).not.toBe(ids.requestId);
+    expect(ids.conversationId).toMatch(UUID_ANY);
+    expect(headers["X-B3-TraceId"]).toMatch(HEX32);
+    expect(headers.Authorization).toBe(`Bearer ${API_KEY_CRED.apiKey}`);
+  });
+
   it("leaves other providers untouched", () => {
     const headers = new DefaultExecutor("openai").buildHeaders(API_KEY_CRED, true);
     expect(headers["X-Request-ID"]).toBeUndefined();
@@ -88,10 +110,18 @@ describe("CodeBuddy channel-check headers", () => {
       });
 
       const ids = channelHeaders(result.headers);
-      expect(ids.requestId).toMatch(UUID_V4);
-      expect(ids.conversationId).toMatch(UUID_V4);
-      expect(ids.conversationRequestId).toBe(ids.requestId);
-      expect(ids.conversationMessageId).toBe(ids.requestId);
+      if (id === "codebuddy-intl") {
+        expect(ids.requestId).toMatch(HEX32);
+        expect(ids.conversationId).toMatch(UUID_ANY);
+        expect(ids.conversationRequestId).toBe(ids.requestId);
+        expect(ids.conversationMessageId).toMatch(UUID_V4);
+        expect(ids.conversationMessageId).not.toBe(ids.requestId);
+      } else {
+        expect(ids.requestId).toMatch(UUID_V4);
+        expect(ids.conversationId).toMatch(UUID_V4);
+        expect(ids.conversationRequestId).toBe(ids.requestId);
+        expect(ids.conversationMessageId).toBe(ids.requestId);
+      }
       expect(result.headers.Authorization).toBe(`Bearer ${API_KEY_CRED.apiKey}`);
     });
   }
