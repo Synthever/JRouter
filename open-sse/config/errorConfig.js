@@ -59,6 +59,10 @@ const COOLDOWN = {
 export const ERROR_RULES = [
   // --- Text-based rules (checked first, order = priority) ---
   { provider: "codex", text: "model is not supported when using codex with a chatgpt account", cooldownMs: MAX_RATE_LIMIT_COOLDOWN_MS },
+  // A risk-engine restriction (11140) is account-level and does not clear on a
+  // 2-second retry. Park the connection for the full cooldown so a client retry
+  // loop cannot keep exercising a restricted account.
+  { provider: "codebuddy-intl", text: "account has been restricted", cooldownMs: MAX_RATE_LIMIT_COOLDOWN_MS },
   // Intl gateway blocks affect the account/IP, so let the connection back off
   // instead of re-firing the same refused request forever (which keeps the WAF
   // block alive). "first message is not system prompt" is a different 11128 and

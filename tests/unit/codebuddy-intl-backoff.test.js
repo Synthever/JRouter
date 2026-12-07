@@ -16,6 +16,13 @@ describe("codebuddy-intl 11128 backoff", () => {
     },
   );
 
+  it("parks a risk-restricted account for the full 30-minute cooldown", () => {
+    const body = '{"code":11140,"msg":"request illegal","displayMsg":{"en":"Your account has been restricted due to unusual activity"}}';
+    const result = checkFallbackError(403, body, 0, "codebuddy-intl");
+    expect(result.shouldFallback).toBe(true);
+    expect(result.cooldownMs).toBe(30 * 60 * 1000);
+  });
+
   it("keeps the body-shape 11128 request-scoped", () => {
     const result = checkFallbackError(400, "first message is not system prompt", 0, "codebuddy-intl");
     expect(result).toMatchObject({ shouldFallback: false, cooldownMs: 0, requestScoped: true });
