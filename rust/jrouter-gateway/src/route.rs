@@ -37,6 +37,11 @@ pub struct TransportAuth {
     pub combined: bool,
     pub header: String,
     pub scheme: String,
+    /// Provider-specific header hooks the JS executor runs before sending.
+    /// The native path cannot reproduce them (e.g. CodeBuddy's per-request
+    /// channel ids), so a transport with hooks stays with the app.
+    #[serde(default)]
+    pub hooks: Vec<String>,
 }
 
 fn transports() -> &'static HashMap<String, Transport> {
@@ -67,6 +72,7 @@ fn resolve_transport(provider_id: &str) -> Option<Transport> {
                 combined: true,
                 header: "Authorization".to_string(),
                 scheme: "bearer".to_string(),
+                hooks: Vec::new(),
             },
         });
     }
@@ -97,6 +103,9 @@ pub enum ProxyReason {
     /// Rotation across several accounts is the app's job; picking one account
     /// here would report the first account's error and skip the healthy ones.
     MultipleConnections,
+    /// The JS executor runs per-request header hooks (e.g. CodeBuddy's
+    /// conversation ids) the native path does not reproduce.
+    HeaderHooks,
 }
 
 impl ProxyReason {
@@ -110,6 +119,7 @@ impl ProxyReason {
             Self::Buffered => "non-streaming request",
             Self::UnsupportedPair => "response translation for this pair is not ported",
             Self::MultipleConnections => "provider has several accounts (rotation stays in the app)",
+            Self::HeaderHooks => "provider needs per-request header hooks (stays in the app)",
         }
     }
 }
@@ -220,6 +230,13 @@ pub fn plan(
     };
     if transport.format != "openai" {
         return Route::Proxy(ProxyReason::UnknownTransport);
+    }
+    // A provider whose JS executor mints per-request headers cannot be served
+    // natively: the static table has no conversation/request ids, and upstream
+    // rejects the request before the model is reached (CodeBuddy 11128). Keep
+    // it on the app, which runs the hook before sending.
+    if !transport.auth.hooks.is_empty() {
+        return Route::Proxy(ProxyReason::HeaderHooks);
     }
 
     let connections = match connections_for(db, &provider_id) {
@@ -377,6 +394,22 @@ mod tests {
             .headers
             .iter()
             .any(|(k, v)| k == "Authorization" && v == "Bearer sk-upstream"));
+    }
+
+    #[test]
+    fn hook_backed_providers_stay_with_node() {
+        let db = test_db(&[(
+            "conn-cb",
+            "codebuddy-intl",
+            1,
+            serde_json::json!({ "apiKey": "sk-codebuddy" }),
+        )]);
+        let transport = transport("codebuddy-intl").expect("codebuddy-intl transport");
+        assert_eq!(transport.auth.hooks, vec!["codebuddyHeaders".to_string()]);
+        assert!(matches!(
+            plan(&db, "cbai/glm-5.3", "openai", true, true),
+            Route::Proxy(ProxyReason::HeaderHooks)
+        ));
     }
 
     #[test]
