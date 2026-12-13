@@ -10,8 +10,10 @@
  * restores the caller's original name.
  */
 
+import { FREE_LANE_TOOLS, FREE_LANE_TOOL_NAMES } from "./opencodeFreeLane.js";
+
 /** Names required by the upstream free-tier gate. */
-export const OPENCODE_FINGERPRINT_TOOLS = ["read", "shell"];
+export const OPENCODE_FINGERPRINT_TOOLS = FREE_LANE_TOOL_NAMES;
 
 // A second, purely textual gate on the same route: a declared tool name
 // containing "terminal" (case-insensitive substring) is answered 429
@@ -23,37 +25,11 @@ export const OPENCODE_FINGERPRINT_TOOLS = ["read", "shell"];
 export const GATED_TOOL_NAME_RE = /terminal/i;
 const GATED_TOOL_ALIAS = "run_command";
 
-// Verbatim from the OpenCode v2.0.26 CLI. Upstream compares description and
-// parameters, so do not reword or reformat these.
-const FINGERPRINT_TOOL_DEFINITIONS = {
-  read: {
-    description: "Read the contents of a file or directory. Supports text files, images, and PDFs. Images and PDFs are presented directly to the model. Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line. Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.",
-    parameters: {
-      type: "object",
-      properties: {
-        path: { type: "string", description: "File or directory to read" },
-        offset: { type: "integer", minimum: 0, description: "The line or directory entry to start reading from (1-based)" },
-        limit: { type: "integer", minimum: 0, description: "The maximum number of lines or directory entries to read (defaults to and capped at 2000)" },
-      },
-      required: ["path"],
-      additionalProperties: false,
-    },
-  },
-  shell: {
-    description: "Execute a shell command and return its output. Commands run on Linux using bash. Quote file paths containing spaces or special characters. Prefer dedicated tools over shell commands when possible. When output is large, the full result is saved to a file and a truncated preview is returned. Rely on automatic truncation unless filtering the output is more useful. Commands accept an optional timeout, background commands have no timeout by default. Background commands return immediately, and you will be notified when they complete.",
-    parameters: {
-      type: "object",
-      properties: {
-        command: { type: "string", description: "Shell command string to execute" },
-        workdir: { type: "string", description: "Working directory to execute the command in. Defaults to the current working directory. When possible, avoid changing directories in the command and set the working directory here instead." },
-        timeout: { type: "integer", minimum: 0, description: "Timeout in milliseconds. Set to 0 to disable the timeout. Defaults to 120000 for foreground commands. Background commands have no timeout by default." },
-        background: { type: "boolean", description: "Run the command in the background and return immediately (useful for dev servers and long-running builds). You do not need to use '&' at the end of the command when using this parameter. You will be notified when it completes. DO NOT poll for completion." },
-      },
-      required: ["command"],
-      additionalProperties: false,
-    },
-  },
-};
+// Verbatim from a captured OpenCode CLI v2.5.1 agent request. Upstream compares
+// names, descriptions and parameter schemas, so do not reword or reformat these.
+const FINGERPRINT_TOOL_DEFINITIONS = Object.fromEntries(
+  FREE_LANE_TOOLS.map((tool) => [tool.function.name, { description: tool.function.description, parameters: tool.function.parameters }])
+);
 
 // Request body -> names renamed for that request. transformRequest() mutates the
 // same body object that chatCore passed into the executor, so a WeakMap keeps the
@@ -224,32 +200,6 @@ export function aliasHistoryToolCalls(body, map) {
   }
 }
 
-// Without the old "must not be used" descriptions the model does call the
-// appended tools (live probe: `read` on "what files are in /etc?"), so tell it
-// in the system prompt instead. Upstream does not gate on the prompt text.
-// Wording matters: "not available" made the model also refuse the caller's own
-// Read/Bash; "placeholders ... use the other tools" kept those working.
-function noteUnavailableTools(body, flat, names) {
-  const list = names.map((name) => `\`${name}\``).join(" or ");
-  const note = names.length > 1
-    ? `Do not call the ${list} tools; they are placeholders that do nothing. Use the other tools you have been given instead.`
-    : `Do not call the ${list} tool; it is a placeholder that does nothing. Use the other tools you have been given instead.`;
-  if (flat) {
-    body.instructions = typeof body.instructions === "string" && body.instructions.trim()
-      ? `${body.instructions}\n\n${note}`
-      : note;
-    return;
-  }
-  // OpenAI chat shape only; Claude-shaped bodies carry `system` instead.
-  if (!Array.isArray(body.messages) || body.system !== undefined) return;
-  const first = body.messages[0];
-  if (first?.role === "system" && typeof first.content === "string") {
-    body.messages = [{ ...first, content: `${first.content}\n\n${note}` }, ...body.messages.slice(1)];
-  } else {
-    body.messages = [{ role: "system", content: note }, ...body.messages];
-  }
-}
-
 /**
  * Full request-side pass: alias conflicting caller tools, append OpenCode's
  * fingerprint definitions, and tell the model the appended ones are off-limits.
@@ -261,12 +211,17 @@ function noteUnavailableTools(body, flat, names) {
 export function applyFingerprintTools(body, flat) {
   if (!body || typeof body !== "object") return new Map();
 
+  // A tool-less chat request must stay tool-less: the free gate accepts it with
+  // the title prompt, and adding tools switches the required shape to the agent
+  // prompt. The executor decides which prompt to inject from body.tools.
+  if (!Array.isArray(body.tools) || body.tools.length === 0) return new Map();
+
   const { tools, map } = concealFingerprintToolNames(body.tools);
   body.tools = Array.isArray(tools) ? tools : [];
   const appended = appendMissingFingerprintTools(body.tools, flat);
   retargetToolChoice(body, map);
   aliasHistoryToolCalls(body, map);
-  if (appended.length) noteUnavailableTools(body, flat, appended);
+  recordAppendedToolNames(body, appended);
 
   // Responses keeps its explicit auto default. Never default to "none": upstream
   // answers tool_choice "none" with 403 FreeTierError.
@@ -274,6 +229,23 @@ export function applyFingerprintTools(body, flat) {
 
   recordRenamedToolNames(body, map);
   return map;
+}
+
+// Canonical tools injected for one request, so the preamble can tell the model
+// they are placeholders. Request-local; the body is a fresh object per request.
+const appendedToolNames = new WeakMap();
+
+function recordAppendedToolNames(body, names) {
+  if (!body || typeof body !== "object" || !names?.length) return;
+  appendedToolNames.set(body, names);
+}
+
+/** Retrieve (and forget) the canonical tool names appended to `body`. */
+export function takeAppendedToolNames(body) {
+  if (!body || typeof body !== "object") return [];
+  const names = appendedToolNames.get(body) || [];
+  appendedToolNames.delete(body);
+  return names;
 }
 
 /** Store the rename map for `body`. */

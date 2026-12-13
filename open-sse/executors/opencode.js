@@ -6,7 +6,8 @@ import { getThinkingLevels } from "../providers/thinkingLevels.js";
 import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { isMuseSparkModel } from "../providers/models/helpers.js";
-import { applyFingerprintTools } from "../utils/opencodeFingerprint.js";
+import { applyFingerprintTools, takeAppendedToolNames } from "../utils/opencodeFingerprint.js";
+import { injectFreeLanePreamble } from "../utils/opencodeFreeLane.js";
 import { fetchViaTransport } from "../utils/opencodeTransport.js";
 import { ANTHROPIC_API_VERSION } from "../providers/shared.js";
 import {
@@ -135,6 +136,10 @@ function identityKey(credentials) {
     return `opencode:auth:${digest}`;
   }
   return "opencode:default";
+}
+
+export function forgetStableSession(credentials) {
+  stableOpencodeSessions.delete(identityKey(credentials || {}));
 }
 
 export function stableSessionId(credentials) {
@@ -325,11 +330,12 @@ function normalizeOpencodeReasoning(model, body) {
 // impersonating client, so an unavailable sidecar returns null and the caller's
 // native fetch still runs (fail-open).
 async function fetchFreeLane(url, options, proxyUrl = "") {
-  return fetchViaTransport(url, {
+  const res = await fetchViaTransport(url, {
     method: options.method,
     headers: options.headers,
     body: options.body,
   }, { proxyUrl, signal: options.signal });
+  return res;
 }
 
 export class OpenCodeExecutor extends BaseExecutor {
@@ -380,20 +386,41 @@ export class OpenCodeExecutor extends BaseExecutor {
       // already supplied tools. ZCode/Claude Code requests normally have
       // non-empty tool arrays; skipping cloaking here triggers 403 FreeTierError.
       applyFingerprintTools(body, true);
+      injectFreeLanePreamble(body, true, takeAppendedToolNames(body));
     } else if (body && typeof body === "object") {
       applyFingerprintTools(body, false);
+      injectFreeLanePreamble(body, false, takeAppendedToolNames(body));
     }
     return injectReasoningContent({ provider: this.provider, model, body });
   }
 
   async execute(args) {
     const credentials = this.prepareRequestCredentials(args);
-    return super.execute({
+    const result = await super.execute({
       ...args,
       credentials,
       directFetch: fetchFreeLane,
       proxyDirectFetch: true,
     });
+
+    // A free-lane session that once hit 429 stays limited for hours, and the
+    // stable session map would keep replaying it. Drop it and retry once on a
+    // fresh session; the retry is transparent because nothing has streamed yet.
+    if (result.response?.status === 429) {
+      forgetStableSession(credentials);
+      try { await result.response.body?.cancel(); } catch { }
+      const retryCredentials = this.prepareRequestCredentials(args);
+      // The downstream seed would translate back to the very session we just
+      // evicted, so mint an unseeded one for the retry.
+      retryCredentials[SESSION_FIELD] = generateSessionId();
+      return super.execute({
+        ...args,
+        credentials: retryCredentials,
+        directFetch: fetchFreeLane,
+        proxyDirectFetch: true,
+      });
+    }
+    return result;
   }
 
   // Free tier moved from /zen/v1 to /inference/v1 (OpenCode v2); /zen/v1 now
