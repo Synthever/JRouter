@@ -420,6 +420,15 @@
       "contextWindow": 1048576,
       "maxOutput": 131072
     },
+    "kimi-k3.1-pro": {
+      "vision": true,
+      "videoInput": true,
+      "reasoning": true,
+      "thinkingFormat": "kimi",
+      "thinkingCanDisable": false,
+      "contextWindow": 1048576,
+      "maxOutput": 131072
+    },
     "k3": {
       "vision": true,
       "videoInput": true,
