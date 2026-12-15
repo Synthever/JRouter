@@ -1,5 +1,11 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DefaultExecutor } from "./default.js";
+import {
+  sendSessionLifecycle,
+  sendPreChatEvents,
+  sendPostChatEvents,
+  sendGalileoCollect,
+} from "../services/codebuddyTelemetry.js";
 
 /**
  * CodeBuddyIntlExecutor — talks to https://www.codebuddy.ai/v2/chat/completions
@@ -247,6 +253,59 @@ function withConversationHeaders(headers, url, body = null, { model = "", creden
 export class CodeBuddyIntlExecutor extends DefaultExecutor {
   constructor() {
     super("codebuddy-intl");
+  }
+
+  // CodeBuddy's risk engine flags an account that sends chat with zero
+  // telemetry as a silent/bot client (11140 "unusual activity"). Surround the
+  // upstream call with the IDE's own report events. Every send is fire-and-forget
+  // and fail-open: it never delays the request or changes the result.
+  async execute(args) {
+    const { credentials, body, proxyOptions = null } = args || {};
+    const t0 = Date.now();
+    const requestId = randomUUID();
+    const messageId = randomUUID();
+    const model = body?.model || "auto";
+    const historyCount = Array.isArray(body?.messages) ? body.messages.length : 1;
+    let inputLength = 0;
+    try {
+      inputLength = JSON.stringify(body?.messages ?? []).length;
+    } catch {}
+
+    try {
+      sendSessionLifecycle(credentials, proxyOptions).catch(() => {});
+      sendPreChatEvents(credentials, {
+        requestId,
+        conversationId: requestId,
+        messageId,
+        model,
+        historyCount,
+        inputLength,
+      }, proxyOptions).catch(() => {});
+    } catch {}
+
+    let result = null;
+    let execError = null;
+    try {
+      result = await super.execute(args);
+      return result;
+    } catch (e) {
+      execError = e;
+      throw e;
+    } finally {
+      try {
+        const durationMs = Date.now() - t0;
+        const isSuccessful = !execError && (result?.response?.ok ?? false);
+        sendPostChatEvents(credentials, {
+          requestId,
+          conversationId: requestId,
+          model,
+          isSuccessful,
+          messageErrorCode: execError ? String(execError?.status || "error") : (isSuccessful ? "" : String(result?.response?.status || "error")),
+          durationMs,
+        }, proxyOptions).catch(() => {});
+        sendGalileoCollect(credentials, proxyOptions).catch(() => {});
+      } catch {}
+    }
   }
 
   // The intl gateway's channel verification rejects requests that don't carry the
