@@ -51,7 +51,13 @@ const glm = {
       // expires_at is upstream-absolute; surface a relative deadline for the UI
       expires_in: relativeSeconds(data.expires_at) ?? 300,
       interval: data.poll_interval_sec || 3,
-      _zcodePollToken: pollToken,
+      // 2026-09 protocol: the server mints the poll bearer and returns it as
+      // poll_token. Use it when present — polling with anything else answers
+      // 400 invalid_flow.
+      _zcodePollToken:
+        typeof data.poll_token === "string" && data.poll_token.trim()
+          ? data.poll_token.trim()
+          : pollToken,
     };
   },
   pollToken: async (config, deviceCode, _codeVerifier, extraData) => {
@@ -70,6 +76,24 @@ const glm = {
       headers: { Authorization: `Bearer ${pollToken}` },
     });
     if (!response.ok) {
+      // A dead flow (expired after ~5 min, or invalidated by a failed/duplicate
+      // browser callback) answers 400 {"code":3004,"msg":"invalid_flow"}.
+      // Treat it as a terminal, self-explanatory state so the UI can tell the
+      // user to restart instead of showing a bare HTTP status.
+      const bodyText = await response.text().catch(() => "");
+      console.warn(
+        `[oauth] glm poll failed (HTTP ${response.status}): ${bodyText.slice(0, 200)}`,
+      );
+      if (response.status === 400 && /"code"\s*:\s*3004|invalid_flow/i.test(bodyText)) {
+        return {
+          ok: true,
+          data: {
+            error: "expired_token",
+            error_description:
+              "Z.ai login flow expired or was invalidated. Complete the browser sign-in in the same tab within about 5 minutes, then click Try Again.",
+          },
+        };
+      }
       return {
         ok: true,
         data: {

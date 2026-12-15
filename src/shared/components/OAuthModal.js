@@ -914,6 +914,13 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
               <p className="text-sm text-text-muted mb-4">
                 Visit the login URL below and authorize:
               </p>
+              {provider === "glm" && (
+                <p className="text-xs text-text-muted mb-3">
+                  Complete the sign-in in the tab that opened, within about 5 minutes. Do not
+                  reload the final page or open this link twice — Z.ai invalidates the login
+                  flow when the callback runs again.
+                </p>
+              )}
               <div className="bg-sidebar p-4 rounded-lg mb-4">
                 <p className="text-xs text-text-muted mb-1">Login URL</p>
                 <div className="flex items-center gap-2">

@@ -71,10 +71,16 @@ describe("glm OAuth flow (ZCode CLI poll protocol)", () => {
               flow_id: "flow-123",
               poll_interval_sec: 2,
               expires_at: Math.floor(Date.now() / 1000) + 300,
+              ...(globalThis.__glmInitPollToken
+                ? { poll_token: globalThis.__glmInitPollToken }
+                : {}),
             },
           });
         }
         if (u.pathname.startsWith("/api/v1/oauth/cli/poll/")) {
+          if (globalThis.__glmPollState === "invalid") {
+            return jsonResponse({ code: 3004, msg: "invalid_flow" }, 400);
+          }
           if (globalThis.__glmPollState === "pending") {
             return jsonResponse({ code: 0, data: { status: "pending" } });
           }
@@ -123,6 +129,7 @@ describe("glm OAuth flow (ZCode CLI poll protocol)", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     delete globalThis.__glmPollState;
+    delete globalThis.__glmInitPollToken;
   });
 
   it("init returns the server-generated authorize URL + flow id", async () => {
@@ -132,6 +139,22 @@ describe("glm OAuth flow (ZCode CLI poll protocol)", () => {
     expect(device._zcodePollToken).toEqual(expect.any(String));
     expect(calls[0].init.headers.Authorization).toMatch(/^Bearer /);
     expect(JSON.parse(calls[0].init.body)).toEqual({ provider: "zai" });
+  });
+
+  it("prefers the poll_token returned by init (2026-09 protocol)", async () => {
+    globalThis.__glmInitPollToken = "server-minted-token";
+    const device = await glmOauthProvider.requestDeviceCode(glmOauthProvider.config);
+    expect(device._zcodePollToken).toBe("server-minted-token");
+  });
+
+  it("maps a dead flow (400 invalid_flow) to an actionable expired_token", async () => {
+    globalThis.__glmPollState = "invalid";
+    const result = await glmOauthProvider.pollToken(glmOauthProvider.config, "flow-123", null, {
+      _zcodePollToken: "t",
+    });
+    expect(result.ok).toBe(true);
+    expect(result.data.error).toBe("expired_token");
+    expect(result.data.error_description).toMatch(/expired or was invalidated/);
   });
 
   it("maps pending poll state to authorization_pending", async () => {
