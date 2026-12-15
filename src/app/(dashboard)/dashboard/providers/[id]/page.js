@@ -16,7 +16,7 @@ import { useTheme } from "@/shared/hooks/useTheme";
 import { translate } from "@/i18n/runtime";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
-import { applyDemotionOverlay } from "@/sse/services/demotion.js";
+import { applyDemotionOverlay, reorderTarget } from "@/sse/services/demotion.js";
 import ModelRow from "./ModelRow";
 import PassthroughModelsSection from "./PassthroughModelsSection";
 import CompatibleModelsSection from "./CompatibleModelsSection";
@@ -944,7 +944,7 @@ export default function ProviderDetailPage() {
     }
   };
 
-  const handleSwapPriority = async (id, swapWithId) => {
+  const handleSwapPriority = async (id, swapWithId, swapDemotion = false) => {
     if (reorderBusy.current || !swapWithId) return;
     reorderBusy.current = true;
     setReordering(true);
@@ -952,7 +952,7 @@ export default function ProviderDetailPage() {
       const response = await fetch(`/api/providers/${encodeURIComponent(id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ swapWithId }),
+        body: JSON.stringify({ swapWithId, swapDemotion }),
       });
       if (!response.ok) throw new Error("Failed to reorder connections");
     } catch (error) {
@@ -1086,15 +1086,19 @@ export default function ProviderDetailPage() {
     }
   };
 
-  // Display the same demotion overlay as routing; arrows still edit manual order.
-  const displayedConnections = providerDemoteOnError === false ? connections : applyDemotionOverlay(connections);
-  const manualIndexById = new Map(connections.map((conn, index) => [conn.id, index]));
+  // Rows follow routing order: healthy keys first, then the demotion queue. The
+  // arrows move a key inside its own group, so a click always matches the list.
+  const overlayOn = providerDemoteOnError !== false;
+  const displayedConnections = overlayOn ? applyDemotionOverlay(connections) : connections;
   const connectionsList = (
     <div
-      title="Routing order includes auto-demotion. Arrows edit manual priority (#), not demotion."
+      title="Routing order: healthy keys first, then demoted keys oldest failure first. Arrows move a key inside its group."
       className={styles.connList}
     >
-      {displayedConnections.map((conn) => (
+      {displayedConnections.map((conn, index) => {
+        const up = reorderTarget(displayedConnections, index, -1, overlayOn);
+        const down = reorderTarget(displayedConnections, index, 1, overlayOn);
+        return (
         <div key={conn.id} className={styles.connItem}>
           <input
             type="checkbox"
@@ -1107,10 +1111,10 @@ export default function ProviderDetailPage() {
                 connection={conn}
                 proxyPools={proxyPools}
                 isOAuth={isOAuth}
-                isFirst={reordering || manualIndexById.get(conn.id) === 0}
-                isLast={reordering || manualIndexById.get(conn.id) === connections.length - 1}
-                onMoveUp={() => handleSwapPriority(conn.id, connections[manualIndexById.get(conn.id) - 1]?.id)}
-                onMoveDown={() => handleSwapPriority(conn.id, connections[manualIndexById.get(conn.id) + 1]?.id)}
+                isFirst={reordering || !up}
+                isLast={reordering || !down}
+                onMoveUp={() => up && handleSwapPriority(conn.id, up.id, up.swapDemotion)}
+                onMoveDown={() => down && handleSwapPriority(conn.id, down.id, down.swapDemotion)}
                 onToggleActive={(isActive) => handleUpdateConnectionStatus(conn.id, isActive)}
                 autoPing={AUTO_PING_SETTINGS_KEYS[providerId] && conn.authType === "oauth" ? {
                   isActive: autoPing.connections[conn.id] === true || autoPing.schedules?.[conn.id]?.enabled === true,
@@ -1146,7 +1150,8 @@ export default function ProviderDetailPage() {
                 oneByOneStatus={oneByOneResults[conn.id] || null}
           />
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 

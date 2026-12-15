@@ -15,7 +15,13 @@ describe("manual priority swap API", () => {
     const response = await route.PATCH(request({ swapWithId: "B", priority: 99, demotedAt: null }), params);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ success: true });
-    expect(swap).toHaveBeenCalledExactlyOnceWith("A", "B");
+    expect(swap).toHaveBeenCalledExactlyOnceWith("A", "B", { swapDemotion: false });
+  });
+
+  it("forwards swapDemotion when both rows are in the demotion queue", async () => {
+    const response = await route.PATCH(request({ swapWithId: "B", swapDemotion: true }), params);
+    expect(response.status).toBe(200);
+    expect(swap).toHaveBeenCalledExactlyOnceWith("A", "B", { swapDemotion: true });
   });
 
   it.each([400, 404])("preserves expected validation status %i", async (status) => {

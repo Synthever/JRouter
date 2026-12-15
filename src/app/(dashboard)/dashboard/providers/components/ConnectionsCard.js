@@ -3,7 +3,7 @@ import Icon from "@/shared/components/Icon";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { getStatusVariant } from "@/shared/utils/connectionStatus";
-import { applyDemotionOverlay } from "@/sse/services/demotion.js";
+import { applyDemotionOverlay, reorderTarget } from "@/sse/services/demotion.js";
 import PropTypes from "prop-types";
 import { Button, Modal, Select, Toggle, EditConnectionModal, ConfirmModal } from "@/shared/components";
 import styles from "../../media-providers/media-providers.module.css";
@@ -447,7 +447,7 @@ export default function ConnectionsCard({ providerId, isOAuth }) {
     } catch (e) { console.log("saveDemoteOnError error:", e); }
   };
 
-  const handleSwapPriority = async (id, swapWithId) => {
+  const handleSwapPriority = async (id, swapWithId, swapDemotion = false) => {
     if (reorderBusy.current || !swapWithId) return;
     reorderBusy.current = true;
     setReordering(true);
@@ -455,7 +455,7 @@ export default function ConnectionsCard({ providerId, isOAuth }) {
       const response = await fetch(`/api/providers/${encodeURIComponent(id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ swapWithId }),
+        body: JSON.stringify({ swapWithId, swapDemotion }),
       });
       if (!response.ok) throw new Error("Failed to reorder connections");
     } catch (error) {
@@ -517,8 +517,8 @@ export default function ConnectionsCard({ providerId, isOAuth }) {
     );
   }
 
-  const displayedConnections = demoteOnError === false ? connections : applyDemotionOverlay(connections);
-  const manualIndexById = new Map(connections.map((conn, index) => [conn.id, index]));
+  const overlayOn = demoteOnError !== false;
+  const displayedConnections = overlayOn ? applyDemotionOverlay(connections) : connections;
 
   return (
     <>
@@ -530,7 +530,7 @@ export default function ConnectionsCard({ providerId, isOAuth }) {
               <small>{connections.length}</small>
             </h2>
             <p className={styles.panelDesc}>
-              Routing order follows priority; the arrows swap manual neighbours.
+              Routing order: healthy keys first, then demoted keys. The arrows move a key inside its group.
             </p>
           </div>
           <div className={styles.panelActions}>
@@ -582,22 +582,26 @@ export default function ConnectionsCard({ providerId, isOAuth }) {
         ) : (
           <>
             <div className={styles.rowList}>
-              {displayedConnections.map((conn) => (
+              {displayedConnections.map((conn, index) => {
+                const up = reorderTarget(displayedConnections, index, -1, overlayOn);
+                const down = reorderTarget(displayedConnections, index, 1, overlayOn);
+                return (
                 <ConnectionRow
                   key={conn.id}
                   connection={conn}
                   proxyPools={proxyPools}
                   isOAuth={isOAuth}
-                  isFirst={reordering || manualIndexById.get(conn.id) === 0}
-                  isLast={reordering || manualIndexById.get(conn.id) === connections.length - 1}
-                  onMoveUp={() => handleSwapPriority(conn.id, connections[manualIndexById.get(conn.id) - 1]?.id)}
-                  onMoveDown={() => handleSwapPriority(conn.id, connections[manualIndexById.get(conn.id) + 1]?.id)}
+                  isFirst={reordering || !up}
+                  isLast={reordering || !down}
+                  onMoveUp={() => up && handleSwapPriority(conn.id, up.id, up.swapDemotion)}
+                  onMoveDown={() => down && handleSwapPriority(conn.id, down.id, down.swapDemotion)}
                   onToggleActive={(isActive) => handleToggleActive(conn.id, isActive)}
                   onUpdateProxy={(poolId) => handleUpdateProxy(conn.id, poolId)}
                   onEdit={() => { setSelectedConnection(conn); setShowEditModal(true); }}
                   onDelete={() => handleDelete(conn.id)}
                 />
-              ))}
+                );
+              })}
             </div>
             <div className={styles.panelActions}>
               <Button size="sm" variant="outline" icon="add" onClick={() => setShowAddModal(true)}>

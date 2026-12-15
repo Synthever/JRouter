@@ -277,10 +277,14 @@ export async function updateProviderConnection(id, data) {
 }
 
 // One transaction avoids the intermediate renumbering caused by two priority PUTs.
-export async function swapProviderConnectionPriorities(id, swapWithId) {
+// `swapDemotion` also exchanges the demotedAt stamps: the demoted group is ordered
+// by failure time, so a manual reorder inside that group must move the stamps too
+// or the displayed order does not change.
+export async function swapProviderConnectionPriorities(id, swapWithId, options = {}) {
   if (typeof swapWithId !== "string" || !swapWithId || id === swapWithId) {
     throw Object.assign(new Error("Two different connection IDs are required"), { status: 400 });
   }
+  const swapDemotion = options.swapDemotion === true;
   const db = await getAdapter();
   db.transaction(() => {
     const first = db.get(`SELECT provider FROM providerConnections WHERE id = ?`, [id]);
@@ -299,6 +303,16 @@ export async function swapProviderConnectionPriorities(id, swapWithId) {
     list.forEach((c, index) => {
       db.run(`UPDATE providerConnections SET priority = ? WHERE id = ?`, [index + 1, c.id]);
     });
+
+    if (swapDemotion) {
+      // Re-read after the renumbering so each row keeps its new priority.
+      const rowA = rowToConn(db.get(`SELECT * FROM providerConnections WHERE id = ?`, [id]));
+      const rowB = rowToConn(db.get(`SELECT * FROM providerConnections WHERE id = ?`, [swapWithId]));
+      if (rowA?.demotedAt && rowB?.demotedAt) {
+        upsert(db, { ...rowA, demotedAt: rowB.demotedAt });
+        upsert(db, { ...rowB, demotedAt: rowA.demotedAt });
+      }
+    }
   });
 }
 

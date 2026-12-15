@@ -170,11 +170,13 @@ export async function PUT(request, { params }) {
 }
 
 // PATCH /api/providers/[id] - Atomically swap two manual-priority positions.
+// `swapDemotion` is set when both rows are in the demotion queue, whose order
+// comes from demotedAt rather than priority.
 export async function PATCH(request, { params }) {
   try {
     const { id } = await params;
-    const { swapWithId } = await request.json();
-    await swapProviderConnectionPriorities(id, swapWithId);
+    const { swapWithId, swapDemotion } = await request.json();
+    await swapProviderConnectionPriorities(id, swapWithId, { swapDemotion: swapDemotion === true });
     return NextResponse.json({ success: true });
   } catch (error) {
     const status = error?.status === 400 || error?.status === 404 ? error.status : 500;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyDemotionOverlay, shouldDemoteStatus } from "../../src/sse/services/demotion.js";
+import { applyDemotionOverlay, reorderTarget, shouldDemoteStatus } from "../../src/sse/services/demotion.js";
 
 const NOW = Date.now();
 const iso = (msAgo) => new Date(NOW - msAgo).toISOString();
@@ -71,6 +71,33 @@ describe("applyDemotionOverlay", () => {
     const snapshot = JSON.stringify(conns);
     applyDemotionOverlay(conns);
     expect(JSON.stringify(conns)).toBe(snapshot);
+  });
+});
+
+describe("reorderTarget", () => {
+  const healthy = { id: "h", priority: 1 };
+  const oldFail = { id: "old", priority: 2, demotedAt: iso(3000) };
+  const newFail = { id: "new", priority: 3, demotedAt: iso(1000) };
+  // displayed: h, old, new — healthy first, then the demotion queue.
+  const displayed = applyDemotionOverlay([healthy, oldFail, newFail]);
+
+  it("moves one step inside the demoted group and swaps the demotion stamps", () => {
+    expect(reorderTarget(displayed, 2, -1)).toEqual({ id: "old", swapDemotion: true });
+  });
+
+  it("blocks the healthy/demoted boundary in both directions", () => {
+    expect(reorderTarget(displayed, 1, -1)).toBeNull();
+    expect(reorderTarget(displayed, 0, 1)).toBeNull();
+  });
+
+  it("returns the adjacent row in plain priority order when the overlay is off", () => {
+    const manual = [healthy, oldFail, newFail];
+    expect(reorderTarget(manual, 1, 1, false)).toEqual({ id: "new", swapDemotion: false });
+  });
+
+  it("returns null at the ends of the list", () => {
+    expect(reorderTarget(displayed, 0, -1)).toBeNull();
+    expect(reorderTarget(displayed, displayed.length - 1, 1)).toBeNull();
   });
 });
 

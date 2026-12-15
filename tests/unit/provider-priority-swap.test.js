@@ -83,3 +83,46 @@ describe("atomic manual-priority swap", () => {
     expect(snapshot()).toEqual(before);
   });
 });
+
+describe("demotion-queue swap", () => {
+  const demotedAtById = () => Object.fromEntries(
+    snapshot().map((row) => [row.id, JSON.parse(row.data).demotedAt ?? null])
+  );
+
+  it("exchanges demotedAt when both rows are demoted", async () => {
+    await seed();
+    ref.db.run("UPDATE providerConnections SET data = ? WHERE id = 'B'", [
+      JSON.stringify({ demotedAt: "2026-10-21T00:00:05.000Z" }),
+    ]);
+
+    await repository.swapProviderConnectionPriorities("B", "A", { swapDemotion: true });
+
+    expect(demotedAtById()).toMatchObject({
+      A: "2026-10-21T00:00:05.000Z",
+      B: "2026-10-21T00:00:00Z",
+    });
+    expect((await repository.getProviderConnections({ provider: "fixture" })).map((c) => c.priority)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("leaves demotedAt untouched when only one row is demoted", async () => {
+    await seed();
+
+    await repository.swapProviderConnectionPriorities("A", "B", { swapDemotion: true });
+
+    expect(demotedAtById()).toMatchObject({ A: "2026-10-21T00:00:00Z", B: null });
+  });
+
+  it("leaves demotedAt untouched when the flag is absent", async () => {
+    await seed();
+    ref.db.run("UPDATE providerConnections SET data = ? WHERE id = 'B'", [
+      JSON.stringify({ demotedAt: "2026-10-21T00:00:05.000Z" }),
+    ]);
+
+    await repository.swapProviderConnectionPriorities("B", "A");
+
+    expect(demotedAtById()).toMatchObject({
+      A: "2026-10-21T00:00:00Z",
+      B: "2026-10-21T00:00:05.000Z",
+    });
+  });
+});
