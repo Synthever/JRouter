@@ -15,6 +15,8 @@ import { resolveZedModels } from "open-sse/shared/zedAuth.js";
 import { resolveClineModels, resolveClinepassModels } from "open-sse/services/clinepassModels.js";
 import { NOUS_MODELS_URL, normalizeNousModels } from "open-sse/services/nous.js";
 import codexProvider from "open-sse/providers/registry/codex.js";
+import REGISTRY from "open-sse/providers/registry/index.js";
+import { deriveModelsUrl, isAnthropicWire, normalizeModelEntries } from "@/shared/utils/modelList";
 
 const GEMINI_CLI_MODELS_URL = "https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels";
 
@@ -25,6 +27,46 @@ const parseOpenAIStyleModels = (data) => {
   if (Array.isArray(data)) return data;
   return data?.data || data?.models || data?.results || [];
 };
+
+// Last resort for providers without a dedicated resolver: most still publish
+// `/models` next to the inference endpoint. A missing or templated base URL
+// returns a 400 with the old wording, so a failed guess never imports another
+// service's catalogue under this provider.
+async function resolveGenericModels(connection) {
+  const entry = REGISTRY.find((r) => r.id === connection.provider);
+  const baseUrl = connection.providerSpecificData?.baseUrl || entry?.transport?.baseUrl || "";
+  const url = deriveModelsUrl(baseUrl);
+  if (!url) {
+    return { status: 400, error: `Provider ${connection.provider} does not support models listing` };
+  }
+
+  const token = connection.apiKey || connection.accessToken || connection.providerSpecificData?.copilotToken;
+  const headers = { Accept: "application/json" };
+  if (token) {
+    if (isAnthropicWire(baseUrl) || connection.provider === "claude") {
+      headers["x-api-key"] = token;
+      headers["anthropic-version"] = "2023-06-01";
+    } else {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(url, { method: "GET", headers, signal: controller.signal });
+    if (!response.ok) {
+      return { status: response.status, error: `Failed to fetch models: ${response.status}` };
+    }
+    const data = await response.json();
+    return { models: normalizeModelEntries(data) };
+  } catch (error) {
+    const reason = error?.name === "AbortError" ? "timeout" : (error?.message || "network error");
+    return { status: 502, error: `Failed to fetch models: ${reason}` };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const parseGeminiCliModels = (data) => {
   if (Array.isArray(data?.models)) {
@@ -630,10 +672,15 @@ export async function GET(request, { params }) {
 
     const config = PROVIDER_MODELS_CONFIG[connection.provider];
     if (!config) {
-      return NextResponse.json(
-        { error: `Provider ${connection.provider} does not support models listing` },
-        { status: 400 }
-      );
+      const generic = await resolveGenericModels(connection);
+      if (generic.error) {
+        return NextResponse.json({ error: generic.error }, { status: generic.status });
+      }
+      return NextResponse.json({
+        provider: connection.provider,
+        connectionId: connection.id,
+        models: generic.models,
+      });
     }
 
     // Config-driven custom resolver path (OAuth refresh, non-OpenAI shape, etc.)

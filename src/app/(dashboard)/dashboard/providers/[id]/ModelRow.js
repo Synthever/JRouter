@@ -54,6 +54,17 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
           >
             <Icon size={15}>{copiedNow ? "check" : "content_copy"}</Icon>
           </button>
+          {onDisable && (
+            <button
+              type="button"
+              onClick={onDisable}
+              className={styles.chipAction}
+              aria-label={`Disable ${model.id}`}
+              title="Disable this model"
+            >
+              <Icon size={15}>block</Icon>
+            </button>
+          )}
           {isCustom ? (
             <button
               type="button"
@@ -61,16 +72,6 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
               className={`${styles.chipAction} ${styles.chipActionDanger}`}
               aria-label={`Remove ${model.id}`}
               title="Remove custom model"
-            >
-              <Icon size={15}>close</Icon>
-            </button>
-          ) : onDisable ? (
-            <button
-              type="button"
-              onClick={onDisable}
-              className={`${styles.chipAction} ${styles.chipActionDanger}`}
-              aria-label={`Disable ${model.id}`}
-              title="Disable this model"
             >
               <Icon size={15}>close</Icon>
             </button>

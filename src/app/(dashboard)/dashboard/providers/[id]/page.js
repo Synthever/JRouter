@@ -15,7 +15,7 @@ import { useModelCaps } from "@/shared/hooks/useModelCaps";
 import { useTheme } from "@/shared/hooks/useTheme";
 import { translate } from "@/i18n/runtime";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
-import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
+import { collectVisibleModelIds, getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
 import { applyDemotionOverlay, reorderTarget } from "@/sse/services/demotion.js";
 import ModelRow from "./ModelRow";
 import PassthroughModelsSection from "./PassthroughModelsSection";
@@ -79,6 +79,9 @@ export default function ProviderDetailPage() {
   const [providerStickyLimit, setProviderStickyLimit] = useState("");
   // null = default ON (no explicit setting persisted); false = user opted out
   const [providerDemoteOnError, setProviderDemoteOnError] = useState(null);
+  // "upstream" (default) hides the built-in catalogue; "catalog" restores it.
+  const [modelListSource, setModelListSource] = useState("upstream");
+  const [fetchingModels, setFetchingModels] = useState(false);
   const [thinkingMode, setThinkingMode] = useState("auto");
   const [autoPing, setAutoPing] = useState({ enabled: false, connections: {}, schedules: {} });
   const [scheduleConnection, setScheduleConnection] = useState(null);
@@ -339,6 +342,8 @@ export default function ProviderDetailPage() {
       setProviderStickyLimit(override.stickyRoundRobinLimit != null ? String(override.stickyRoundRobinLimit) : "1");
       // Move-on-error toggle: absent = ON (default); only false = explicitly off
       setProviderDemoteOnError(override.demoteOnError === false ? false : null);
+      // Model list source: absent = upstream (only the fetched list is shown)
+      setModelListSource(override.modelListSource === "catalog" ? "catalog" : "upstream");
       // Load per-provider thinking config
       const thinkingCfg = (settingsData.providerThinking || {})[providerId] || {};
       setThinkingMode(thinkingCfg.mode || "auto");
@@ -453,6 +458,80 @@ export default function ProviderDetailPage() {
       });
     } catch (error) {
       console.log("Error saving demoteOnError toggle:", error);
+    }
+  };
+
+  // Built-in catalogue visibility. Absent means upstream, so the provider starts
+  // with an empty model list and serves exactly what Fetch + enable produces.
+  const handleModelListSourceToggle = async (showCatalog) => {
+    const next = showCatalog ? "catalog" : "upstream";
+    setModelListSource(next);
+    try {
+      const settingsRes = await fetch("/api/settings", { cache: "no-store" });
+      const settingsData = settingsRes.ok ? await settingsRes.json() : {};
+      const current = settingsData.providerStrategies || {};
+      const existing = { ...(current[providerId] || {}) };
+      if (next === "catalog") existing.modelListSource = "catalog";
+      else delete existing.modelListSource;
+      const updated = { ...current };
+      if (Object.keys(existing).length === 0) delete updated[providerId];
+      else updated[providerId] = existing;
+      await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ providerStrategies: updated }),
+      });
+    } catch (error) {
+      console.log("Error saving model list source:", error);
+    }
+  };
+
+  // Fetch the provider's live catalogue with the active connection's credentials
+  // and import every id as a disabled custom row. Enabling is a separate click.
+  const handleFetchModels = async () => {
+    if (fetchingModels) return;
+    const activeConnection = connections.find((conn) => conn.isActive !== false);
+    if (!activeConnection) {
+      alert(translate("Please add an active connection first"));
+      return;
+    }
+
+    setFetchingModels(true);
+    try {
+      const res = await fetch(`/api/providers/${activeConnection.id}/models`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || translate("Failed to fetch models"));
+        return;
+      }
+      const ids = (data.models || [])
+        .map((model) => model?.id || model?.name || model?.model)
+        .filter(Boolean);
+      if (ids.length === 0) {
+        alert(data.warning || translate("No models returned"));
+        return;
+      }
+
+      const importRes = await fetch("/api/models/custom/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ providerAlias: providerStorageAlias, ids, type: "llm" }),
+      });
+      const importData = await importRes.json().catch(() => ({}));
+      if (!importRes.ok) {
+        alert(importData.error || translate("Failed to import models"));
+        return;
+      }
+
+      await Promise.all([fetchCustomModels(), fetchDisabledModels()]);
+      if (importData.added === 0) {
+        alert(translate("All models already exist, no new models added"));
+      }
+    } catch (error) {
+      console.log("Error fetching provider models:", error);
+      alert(translate("Error fetching models") + ": " + error.message);
+    } finally {
+      setFetchingModels(false);
     }
   };
 
@@ -1247,10 +1326,11 @@ export default function ProviderDetailPage() {
     }
     // Combine hardcoded models with Kilo free models (deduplicated)
     // Exclude non-llm models (embedding, tts, etc.) — they have dedicated pages under media-providers
-    const allModels = [
-      ...models,
-      ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id)),
-    ].filter((m) => { const k = getModelKind(m); return !k || k === "llm"; });
+    const showCatalog = modelListSource !== "upstream";
+    const allModels = showCatalog
+      ? [...models, ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id))]
+        .filter((m) => { const k = getModelKind(m); return !k || k === "llm"; })
+      : [];
     const disabledSet = new Set(disabledModelIds);
     const displayModels = allModels.filter((m) => !disabledSet.has(m.id));
     const disabledDisplayModels = allModels.filter((m) => disabledSet.has(m.id));
@@ -1258,14 +1338,18 @@ export default function ProviderDetailPage() {
       customModels,
       modelAliases,
       providerAlias: providerStorageAlias,
-      builtInModels: models,
+      // With the catalogue hidden, imported rows that shadow a catalog id must
+      // still show — that shadow check only makes sense while both are visible.
+      builtInModels: showCatalog ? models : [],
       type: "llm",
     });
+    const activeCustomRows = customModelRows.filter((model) => !disabledSet.has(model.id));
+    const disabledCustomRows = customModelRows.filter((model) => disabledSet.has(model.id));
 
     return (
       <div className={styles.modelGrid}>
-        {/* Custom models first */}
-        {customModelRows.map((model) => (
+        {/* Custom and imported models first */}
+        {activeCustomRows.map((model) => (
           <ModelRow
             key={`${model.source}-${model.fullModel}`}
             model={{ id: model.id, name: model.name }}
@@ -1281,6 +1365,7 @@ export default function ProviderDetailPage() {
                 handleDeleteAlias(model.alias);
               }
             }}
+            onDisable={model.source === "custom" ? () => handleDisableModel(model.id) : undefined}
             testStatus={modelTestResults[model.id]}
             onTest={connections.length > 0 || isFreeNoAuth ? () => handleTestModel(model.id) : undefined}
             isTesting={testingModelIds.has(model.id)}
@@ -1324,6 +1409,40 @@ export default function ProviderDetailPage() {
           Add model
         </button>
 
+        {/* Fetch the provider's live catalogue; every id lands disabled, then the
+            operator enables the ones this provider should serve. */}
+        {!(providerId === "qoder" || providerId === "qoder-cn" || providerId === "cline" || providerId === "clinepass")
+          && connections.some((conn) => conn.isActive !== false) && (
+          <button
+            type="button"
+            onClick={handleFetchModels}
+            disabled={fetchingModels}
+            className={styles.addModelChip}
+            title="Fetch the model list from the provider with this account"
+          >
+            <Icon size={16} style={fetchingModels ? { animation: "spin 1s linear infinite" } : undefined}>
+              {fetchingModels ? "progress_activity" : "download"}
+            </Icon>
+            {fetchingModels ? translate("Fetching...") : translate("Fetch models")}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => handleModelListSourceToggle(!showCatalog)}
+          className={styles.addModelChip}
+          title="Show or hide the built-in model catalogue for this provider"
+        >
+          <Icon size={16}>{showCatalog ? "visibility_off" : "visibility"}</Icon>
+          {showCatalog ? translate("Hide built-in models") : translate("Show built-in models")}
+        </button>
+
+        {!showCatalog && customModelRows.length === 0 && (
+          <p className="text-xs text-text-muted">
+            {translate("No models yet. Add a connection, fetch models, then enable the ones you need.")}
+          </p>
+        )}
+
         {/* Import Qoder models button — only show for qoder/qoder-cn provider */}
         {(providerId === "qoder" || providerId === "qoder-cn") && connections.some((conn) => conn.isActive !== false) && (
           <button
@@ -1354,8 +1473,9 @@ export default function ProviderDetailPage() {
           </button>
         )}
 
-        {/* Suggested models from provider API — show only models not yet added */}
-        {suggestedModels.length > 0 && (() => {
+        {/* Suggested models stay part of the built-in catalogue experience, so
+            they disappear with it while the provider runs on its upstream list. */}
+        {showCatalog && suggestedModels.length > 0 && (() => {
           const addedFullModels = new Set([
             ...Object.values(modelAliases),
             ...customModelRows.map((model) => model.fullModel),
@@ -1389,20 +1509,25 @@ export default function ProviderDetailPage() {
         })()}
 
         {/* Disabled models — restorable */}
-        {disabledDisplayModels.length > 0 && (
+        {(disabledDisplayModels.length > 0 || disabledCustomRows.length > 0) && (
           <div className={styles.modelGroup}>
-            <p className={styles.modelGroupLabel}>Disabled models ({disabledDisplayModels.length})</p>
+            <p className={styles.modelGroupLabel}>
+              Disabled models ({disabledDisplayModels.length + disabledCustomRows.length})
+            </p>
             <div className={styles.modelGrid}>
-              {disabledDisplayModels.map((m) => (
+              {[...new Set([
+                ...disabledCustomRows.map((m) => m.id),
+                ...disabledDisplayModels.map((m) => m.id),
+              ])].map((id) => (
                 <button
-                  key={m.id}
+                  key={id}
                   type="button"
-                  onClick={() => handleEnableModel(m.id)}
+                  onClick={() => handleEnableModel(id)}
                   className={styles.modelPill}
                   title="Restore model"
                 >
                   <Icon size={13}>add</Icon>
-                  {m.id}
+                  {id}
                 </button>
               ))}
             </div>
@@ -1445,15 +1570,18 @@ export default function ProviderDetailPage() {
     return getProviderIconSrc(providerInfo.id, { isDark });
   };
 
-  const llmModelCount = [...models, ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id))]
+  const catalogModelCount = [...models, ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id))]
     .filter((m) => { const k = getModelKind(m); return !k || k === "llm"; }).length;
+  // Upstream mode serves only the fetched rows; the header must not count a
+  // catalogue the operator cannot see.
+  const llmModelCount = modelListSource === "upstream" ? 0 : catalogModelCount;
   // Custom rows count toward both provider kinds; compatible nodes carry no
   // built-in catalog, so their total is exactly the custom list.
   const customModelCount = getProviderCustomModelRows({
     customModels,
     modelAliases,
     providerAlias: providerStorageAlias,
-    builtInModels: models,
+    builtInModels: modelListSource === "upstream" ? [] : models,
     type: "llm",
   }).length;
   const totalModelCount = isCompatible ? customModelCount : llmModelCount + customModelCount;
@@ -1860,10 +1988,18 @@ export default function ProviderDetailPage() {
               </select>
             )}
             {!isCompatible && (() => {
-              const allIds = [
-                ...models,
-                ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id)),
-              ].filter((m) => { const k = getModelKind(m); return !k || k === "llm"; }).map((m) => m.id);
+              const allIds = collectVisibleModelIds({
+                showCatalog: modelListSource !== "upstream",
+                catalogModels: [...models, ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id))]
+                  .filter((m) => { const k = getModelKind(m); return !k || k === "llm"; }),
+                customModelRows: getProviderCustomModelRows({
+                  customModels,
+                  modelAliases,
+                  providerAlias: providerStorageAlias,
+                  builtInModels: modelListSource === "upstream" ? [] : models,
+                  type: "llm",
+                }),
+              });
               const activeIds = allIds.filter((id) => !disabledModelIds.includes(id));
               return (
                 <>

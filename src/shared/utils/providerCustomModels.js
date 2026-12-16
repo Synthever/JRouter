@@ -52,3 +52,16 @@ export function getProviderCustomModelRows({
 
   return rows;
 }
+
+/**
+ * Model ids the provider page currently offers, for the bulk "Active all" /
+ * "Disable all" actions. Imported and hand-added rows belong to that set:
+ * leaving them out made "Disable all" disable only the built-in catalogue and
+ * miss every model the operator had fetched.
+ * @param {{catalogModels?: Array<{id: string}>, customModelRows?: Array<{id: string}>, showCatalog?: boolean}} input
+ * @returns {string[]}
+ */
+export function collectVisibleModelIds({ catalogModels = [], customModelRows = [], showCatalog = true } = {}) {
+  const rows = showCatalog ? [...catalogModels, ...customModelRows] : [...customModelRows];
+  return [...new Set(rows.map((model) => model?.id).filter(Boolean))];
+}
