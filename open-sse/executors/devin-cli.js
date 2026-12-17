@@ -39,13 +39,21 @@ function resolveDevinBin() {
   //    macOS/Linux, so process.env.PATH alone may miss ~/.local/bin, Homebrew,
   //    Scoop, etc. when the server runs detached (tray/daemon/launchd) without
   //    a login shell — probe these explicitly before falling back to PATH.
+  // Keep the env override in a ternary: `process.env.LOCALAPPDATA || <known path>`
+  // is unresolvable for the output tracer, which then globs the whole Local tree
+  // at build time.
+  const localApp = process.env.LOCALAPPDATA;
   const candidates = isWin
     ? [
       // Official installer: %LOCALAPPDATA%\devin\cli\bin\devin.exe
-      path.join(process.env.LOCALAPPDATA || path.join(home, "AppData", "Local"), "devin", "cli", "bin", "devin.exe"),
+      localApp
+        ? path.join(localApp, "devin", "cli", "bin", "devin.exe")
+        : path.join(home, "AppData", "Local", "devin", "cli", "bin", "devin.exe"),
       path.join(home, ".local", "bin", "devin.exe"),
       path.join(home, "scoop", "shims", "devin.exe"),
-      path.join(process.env.LOCALAPPDATA || path.join(home, "AppData", "Local"), "Programs", "devin", "devin.exe"),
+      localApp
+        ? path.join(localApp, "Programs", "devin", "devin.exe")
+        : path.join(home, "AppData", "Local", "Programs", "devin", "devin.exe"),
     ]
     : [
       path.join(home, ".local", "share", "devin", "bin", "devin"),

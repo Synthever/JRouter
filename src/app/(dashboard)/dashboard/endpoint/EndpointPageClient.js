@@ -21,7 +21,6 @@ import Tooltip from "./components/Tooltip";
 import SecurityWarning from "./components/SecurityWarning";
 import styles from "./endpoint.module.css";
 import ConfigureApiKeyDialog from "./components/ConfigureApiKeyDialog";
-import EndpointStats from "./components/EndpointStats";
 import { useNotificationStore } from "@/store/notificationStore";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -46,6 +45,18 @@ function quotaLabel(key) {
 }
 
 const AVATAR_TONES = ["var(--brand-lavender)", "var(--brand-peach)", "var(--brand-ochre)", "var(--brand-mint)"];
+
+const KEY_STATUS_FILTERS = [
+  { value: "all", label: "All" },
+  { value: "active", label: "Active" },
+  { value: "disabled", label: "Disabled" },
+];
+
+const KEY_ROLE_FILTERS = [
+  { value: "all", label: "All" },
+  { value: "owner", label: "Owner" },
+  { value: "user", label: "User" },
+];
 
 function ConnectionBadge({ enabled, reachable, loading, checking, previouslyReachable, error, loadingLabel }) {
   let label = "Disabled";
@@ -115,6 +126,8 @@ export default function APIPageClient({ machineId }) {
   const [keys, setKeys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [keyFilter, setKeyFilter] = useState("");
+  const [keyStatusFilter, setKeyStatusFilter] = useState("all");
+  const [keyRoleFilter, setKeyRoleFilter] = useState("all");
   const [freshKeyName, setFreshKeyName] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
   const [newKeyName, setNewKeyName] = useState("");
@@ -805,20 +818,16 @@ export default function APIPageClient({ machineId }) {
 
   const currentEndpoint = baseUrl;
 
-  const activeKeyCount = keys.filter((key) => key.isActive !== false && !key.isExpired).length;
-  const pausedKeyCount = keys.length - activeKeyCount;
-  const limitedKeyCount = keys.filter((key) => (key.allowedModels?.length || 0) + (key.blockedModels?.length || 0) > 0).length;
-  const lastUsedKey = keys
-    .filter((key) => key.lastUsedAt)
-    .sort((a, b) => Date.parse(b.lastUsedAt) - Date.parse(a.lastUsedAt))[0] || null;
-  const limitedNote = `${limitedKeyCount} limited to specific models${pausedKeyCount ? `, ${pausedKeyCount} paused` : ""}`;
-  const lastUsedValue = lastUsedKey ? formatDate(lastUsedKey.lastUsedAt, { withYear: false }) : "Never";
-  const lastUsedNote = lastUsedKey ? `${lastUsedKey.name} sent the latest request` : "No requests recorded yet";
-  const keyRequiredNote = requireApiKey
-    ? "Requests without a valid key are rejected"
-    : "Requests without a key are accepted";
   const keyQuery = keyFilter.trim().toLowerCase();
-  const matchingKeys = keyQuery ? keys.filter((key) => key.name?.toLowerCase().includes(keyQuery)) : keys;
+  const matchingKeys = keys.filter((key) => {
+    if (keyQuery && !key.name?.toLowerCase().includes(keyQuery)) return false;
+    const paused = key.isActive === false;
+    if (keyStatusFilter === "active" && paused) return false;
+    if (keyStatusFilter === "disabled" && !paused) return false;
+    if (keyRoleFilter === "owner" && key.role !== "owner") return false;
+    if (keyRoleFilter === "user" && key.role === "owner") return false;
+    return true;
+  });
   const curlSnippet = [
     `curl ${currentEndpoint}/chat/completions \\`,
     '  -H "Authorization: Bearer $JROUTER_API_KEY" \\',
@@ -833,15 +842,6 @@ export default function APIPageClient({ machineId }) {
         <h1 className={styles.title}>Endpoint &amp; key</h1>
         <p className={styles.sub}>Point your tools at the gateway, then decide which keys are allowed to use it.</p>
       </header>
-
-      <EndpointStats
-        activeKeys={activeKeyCount}
-        limitedNote={limitedNote}
-        lastUsedValue={lastUsedValue}
-        lastUsedNote={lastUsedNote}
-        requireApiKey={requireApiKey}
-        keyRequiredNote={keyRequiredNote}
-      />
 
       <div className={styles.layout}>
         <section className={`${styles.panel} ${styles.endpointRail}`} aria-labelledby="endpoint-panel-title">
@@ -1205,11 +1205,34 @@ export default function APIPageClient({ machineId }) {
                 aria-label="Filter keys"
               />
             </label>
-            <span className={styles.count} aria-live="polite">
-              {keyQuery
-                ? `${matchingKeys.length} of ${keys.length} keys`
-                : `${keys.length} ${keys.length === 1 ? "key" : "keys"}`}
-            </span>
+            <div className={styles.filterGroups}>
+              <div className={styles.filterGroup} role="group" aria-label="Filter keys by status">
+                {KEY_STATUS_FILTERS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={keyStatusFilter === option.value}
+                    className={styles.filterPill}
+                    onClick={() => setKeyStatusFilter(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <div className={styles.filterGroup} role="group" aria-label="Filter keys by role">
+                {KEY_ROLE_FILTERS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={keyRoleFilter === option.value}
+                    className={styles.filterPill}
+                    onClick={() => setKeyRoleFilter(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           {keys.length === 0 ? (
@@ -1224,7 +1247,9 @@ export default function APIPageClient({ machineId }) {
           ) : matchingKeys.length === 0 ? (
             <div className={styles.emptyState}>
               <p className={styles.emptyHint}>
-                No keys match “{keyFilter.trim()}”. Clear the filter or create a new key.
+                {keyQuery
+                  ? `No keys match “${keyFilter.trim()}”. Clear the filter or create a new key.`
+                  : "No keys match the current filters. Clear the filters or create a new key."}
               </p>
             </div>
           ) : (
@@ -1278,16 +1303,15 @@ export default function APIPageClient({ machineId }) {
                       </div>
                     </div>
                     <div className={styles.keyActions}>
-                      <Button
-                        className={styles.ctaSm}
-                        variant="outline"
-                        size="sm"
-                        icon="settings"
+                      <button
+                        type="button"
                         onClick={() => setConfigureKeyId(key.id)}
+                        className={styles.iconButton}
                         aria-label={`Configure ${key.name}`}
+                        title="Configure key"
                       >
-                        Configure
-                      </Button>
+                        <Icon className="text-[18px]">settings</Icon>
+                      </button>
                       <Toggle
                         aria-label={`${key.isActive === false ? "Resume" : "Pause"} ${key.name}`}
                         size="sm"

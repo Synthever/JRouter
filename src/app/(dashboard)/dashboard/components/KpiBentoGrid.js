@@ -236,8 +236,11 @@ export default function KpiBentoGrid({
     },
   ];
 
+  // The toolbar is a sibling of the KPI section so its sticky containing block
+  // is the whole overview page, not just this section: it must stay pinned
+  // while the analytics and request table scroll underneath it.
   return (
-    <section className={styles.section} aria-label="Dashboard telemetry" aria-busy={fetching}>
+    <>
       <div className={styles.toolbar}>
         <h2 className={styles.rangeHeading}>{PERIOD_LABELS[period]}</h2>
         <div className={styles.controls}>
@@ -252,14 +255,16 @@ export default function KpiBentoGrid({
           </button>
         </div>
       </div>
-      {error && <div className={styles.error} role="alert">{error}{stats ? " Showing the last loaded values." : " Use refresh to retry."}</div>}
-      <WidgetGrid key={layoutVersion} items={items} layout={layout} onLayoutChange={setLayout} onLayoutCommit={saveLayout} rowHeight={208} narrowColumns={1} />
-      <div className={styles.footer}>
-        <p>Drag the grip to move a card. Drag its corner to resize.</p>
-        <button type="button" onClick={resetLayout} aria-label="Reset layout" className={styles.reset}>
-          <RotateCcw size={14} aria-hidden="true" /> Reset layout
-        </button>
-      </div>
-    </section>
+      <section className={styles.section} aria-label="Dashboard telemetry" aria-busy={fetching}>
+        {error && <div className={styles.error} role="alert">{error}{stats ? " Showing the last loaded values." : " Use refresh to retry."}</div>}
+        <WidgetGrid key={layoutVersion} items={items} layout={layout} onLayoutChange={setLayout} onLayoutCommit={saveLayout} rowHeight={208} narrowColumns={1} />
+        <div className={styles.footer}>
+          <p>Drag the grip to move a card. Drag its corner to resize.</p>
+          <button type="button" onClick={resetLayout} aria-label="Reset layout" className={styles.reset}>
+            <RotateCcw size={14} aria-hidden="true" /> Reset layout
+          </button>
+        </div>
+      </section>
+    </>
   );
 }

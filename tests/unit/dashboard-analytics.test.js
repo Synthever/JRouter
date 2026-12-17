@@ -214,7 +214,7 @@ describe("dashboard ranked analytics panels", () => {
     expect(html).not.toContain("ui-card");
   });
 
-  it("preserves the six-model limit and top-six share denominator", () => {
+  it("preserves the three-model limit and top-three share denominator", () => {
     const byModel = Object.fromEntries(Array.from({ length: 7 }, (_, index) => [
       `model-${index}`, { requests: index + 1, provider: "River" },
     ]));
@@ -222,9 +222,10 @@ describe("dashboard ranked analytics panels", () => {
     const html = renderCard("TopModelsCard", { stats: { byModel } });
 
     expect(html).not.toContain("model-0");
+    expect(html).not.toContain("model-3");
     expect(html).toContain("model-6");
-    expect(html).toContain("25.9%");
-    expect(html).toContain("Top 6");
+    expect(html).toContain("38.9%");
+    expect(html).toContain("Top 3");
   });
 
   it("never produces NaN widths when a recorded model has zero requests", () => {
@@ -257,7 +258,7 @@ describe("dashboard ranked analytics panels", () => {
     expect(html).not.toContain("ui-card");
   });
 
-  it("keeps the five-row provider limit while representing every source in the distribution", () => {
+  it("keeps the three-row provider limit while representing every source in the distribution", () => {
     const byProvider = Object.fromEntries(Array.from({ length: 6 }, (_, index) => [
       `source-${index}`, { requests: index + 1 },
     ]));
@@ -265,7 +266,7 @@ describe("dashboard ranked analytics panels", () => {
     const html = renderCard("ProviderDistributionCard", { stats: { totalRequests: 21, byProvider } });
 
     expect(html).toContain("6 upstream sources");
-    expect(html.match(/<li\b/g)).toHaveLength(5);
+    expect(html.match(/<li\b/g)).toHaveLength(3);
     expect(html).toContain("source-0: 4.8%");
   });
 

@@ -125,8 +125,11 @@
   opacity: 1;
 }
 
-.searchInput:focus {
+.searchInput:focus,
+.searchInput:focus-visible {
   border-color: var(--text);
+  outline: none;
+  box-shadow: none;
 }
 
 .liveButton {
@@ -169,7 +172,6 @@
 .layoutButton:focus-visible,
 .liveButton:focus-visible,
 .refreshButton:focus-visible,
-.searchInput:focus-visible,
 .tableScroll:focus-visible,
 .footerLink:focus-visible {
   outline: 2px solid var(--text);

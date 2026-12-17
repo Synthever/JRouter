@@ -24,10 +24,8 @@ import { getErrorCode, getRelativeTime } from "@/shared/utils";
 import { useNotificationStore } from "@/store/notificationStore";
 import ModelAvailabilityBadge from "./components/ModelAvailabilityBadge";
 import AddCompatibleModal from "./components/AddCompatibleModal";
-import ProviderStats from "./components/ProviderStats";
 import {
   STATUS_FILTER_OPTIONS,
-  computeProviderSummary,
   matchesStatusFilter,
 } from "./utils";
 import styles from "./providers.module.css";
@@ -112,6 +110,7 @@ export default function ProvidersPage() {
   const [testingMode, setTestingMode] = useState(null);
   const [testResults, setTestResults] = useState(null);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const notify = useNotificationStore();
   const sortByPriority = (entries, authType) =>
     [...entries].sort(([ka, a], [kb, b]) => {
@@ -207,6 +206,11 @@ export default function ProvidersPage() {
   const matchStatus = (stats, isNoAuth) =>
     matchesStatusFilter(statusFilter, stats, isNoAuth);
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const matchesQuery = (...fields) =>
+    !normalizedQuery ||
+    fields.some((field) => String(field || "").toLowerCase().includes(normalizedQuery));
+
   // Toggle all connections for a provider on/off. authType may be a single
   // string or an array (kiro counts oauth + api_key/apikey together).
   const handleToggleProvider = async (providerId, authType, newActive) => {
@@ -264,7 +268,7 @@ export default function ProvidersPage() {
       baseUrl: node.baseUrl,
     }))
     .filter(
-      (p) => matchStatus(getProviderStats(p.id, "apikey")),
+      (p) => matchStatus(getProviderStats(p.id, "apikey")) && matchesQuery(p.name, p.id, p.baseUrl),
     );
 
   const anthropicCompatibleProviders = providerNodes
@@ -277,7 +281,7 @@ export default function ProvidersPage() {
       baseUrl: node.baseUrl,
     }))
     .filter(
-      (p) => matchStatus(getProviderStats(p.id, "apikey")),
+      (p) => matchStatus(getProviderStats(p.id, "apikey")) && matchesQuery(p.name, p.id, p.baseUrl),
     );
 
   // Dual-auth providers (oauth + apikey) store API keys as authType "apikey"
@@ -302,6 +306,7 @@ export default function ProvidersPage() {
     Object.entries(OAUTH_PROVIDERS).filter(
       ([key, info]) =>
         !info.hidden &&
+        matchesQuery(info.name, key) &&
         matchStatus(getProviderStats(key, dualAuthTypes(info, key)), info.noAuth),
     ),
     "oauth",
@@ -310,6 +315,7 @@ export default function ProvidersPage() {
     .filter(
       ([key, info]) =>
         !info.hidden &&
+        matchesQuery(info.name, key) &&
         matchStatus(getProviderStats(key, dualAuthTypes(info, key)), info.noAuth),
     )
     .sort(([, a], [, b]) => (b.noAuth ? 1 : 0) - (a.noAuth ? 1 : 0));
@@ -321,6 +327,7 @@ export default function ProvidersPage() {
       ([key, info]) =>
         !info.hidden &&
         (info.serviceKinds ?? ["llm"]).includes("llm") &&
+        matchesQuery(info.name, key) &&
         matchStatus(getProviderStats(key, dualAuthTypes(info, key)), info.noAuth),
     )
     .sort(([ka, a], [kb, b]) => {
@@ -340,6 +347,7 @@ export default function ProvidersPage() {
       ([key, info]) =>
         !info.hidden &&
         (info.serviceKinds ?? ["llm"]).includes("llm") &&
+        matchesQuery(info.name, key) &&
         matchStatus(getProviderStats(key, "apikey"), info.noAuth),
     )
     .sort(([ka, a], [kb, b]) => {
@@ -348,81 +356,22 @@ export default function ProvidersPage() {
       if (ca !== cb) return ca - cb;
       return (a.name || "").localeCompare(b.name || "");
     });
-  const isStatusFiltering = statusFilter !== "all";
+  const isFiltering = statusFilter !== "all" || Boolean(normalizedQuery);
   const visibleApikeyEntries =
-    isStatusFiltering || showAllApikey
+    isFiltering || showAllApikey
       ? apikeyEntries
       : apikeyEntries.slice(0, APIKEY_INITIAL_VISIBLE);
   const hiddenApikeyCount = apikeyEntries.length - APIKEY_INITIAL_VISIBLE;
 
-  // Summary strip counts the full catalog, not the filtered view, so the
-  // numbers stay put while the status filter changes the sections.
-  const summaryEntries = [];
-  const seenSummaryIds = new Set();
-  const addSummaryEntry = (id, name, stats, extra = {}) => {
-    if (!id || seenSummaryIds.has(id)) return;
-    seenSummaryIds.add(id);
-    summaryEntries.push({ id, name, stats, ...extra });
-  };
-  Object.entries(OAUTH_PROVIDERS).forEach(([key, info]) => {
-    if (info.hidden) return;
-    addSummaryEntry(key, info.name, getProviderStats(key, dualAuthTypes(info, key)), {
-      noAuth: !!info.noAuth,
-    });
-  });
-  Object.entries(FREE_PROVIDERS).forEach(([key, info]) => {
-    if (info.hidden) return;
-    addSummaryEntry(key, info.name, getProviderStats(key, dualAuthTypes(info, key)), {
-      noAuth: !!info.noAuth,
-      free: true,
-    });
-  });
-  Object.entries(FREE_TIER_PROVIDERS).forEach(([key, info]) => {
-    if (info.hidden || !(info.serviceKinds ?? ["llm"]).includes("llm")) return;
-    addSummaryEntry(key, info.name, getProviderStats(key, dualAuthTypes(info, key)), {
-      noAuth: !!info.noAuth,
-      free: true,
-    });
-  });
-  Object.entries(APIKEY_PROVIDERS).forEach(([key, info]) => {
-    if (info.hidden || !(info.serviceKinds ?? ["llm"]).includes("llm")) return;
-    addSummaryEntry(key, info.name, getProviderStats(key, "apikey"), {
-      noAuth: !!info.noAuth,
-    });
-  });
-  providerNodes
-    .filter(
-      (node) =>
-        node.type === "openai-compatible" ||
-        node.type === "anthropic-compatible",
-    )
-    .forEach((node) => {
-      addSummaryEntry(
-        node.id,
-        node.name ||
-          (node.type === "anthropic-compatible"
-            ? "Anthropic Compatible"
-            : "OpenAI Compatible"),
-        getProviderStats(node.id, "apikey"),
-      );
-    });
-  const summary = computeProviderSummary(summaryEntries);
-  const freeReadyLabel = summary.readyFreeNames.length
-    ? `${summary.readyFreeNames.join(", ")} ${
-        summary.readyFreeNames.length > 1 ? "are" : "is"
-      } ready to use`
-    : "Sign in to start using them";
-
   const customCount =
     compatibleProviders.length + anthropicCompatibleProviders.length;
   const freeCount = freeEntries.length + freeTierEntries.length;
-  const apikeyCount = isStatusFiltering || showAllApikey
+  const apikeyCount = isFiltering || showAllApikey
     ? apikeyEntries.length
     : visibleApikeyEntries.length;
   const jumpSections = [
     { key: "custom", label: "Custom", count: customCount },
     { key: "oauth", label: "OAuth", count: oauthEntries.length },
-    { key: "free", label: "Free", count: freeCount },
     { key: "apikey", label: "API key", count: apikeyCount },
   ].filter((section) => section.count > 0);
 
@@ -471,20 +420,18 @@ export default function ProvidersPage() {
 
   return (
     <div className={`dashboard-surface ${styles.page}`}>
-      <ProviderStats
-        activeCount={summary.activeCount}
-        totalCount={summary.total}
-        topProviderName={summary.topProvider?.name || "None"}
-        topProviderNote={
-          summary.topProvider
-            ? `${summary.topProvider.connections} connections`
-            : "Connect a provider to get started"
-        }
-        freeCount={summary.freeCount}
-        freeReadyLabel={freeReadyLabel}
-      />
-
       <div className={styles.toolbar}>
+        <label className={styles.search}>
+          <Icon className={styles.searchIcon} aria-hidden="true">search</Icon>
+          <input
+            type="search"
+            className={styles.searchInput}
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search providers"
+            aria-label="Search providers"
+          />
+        </label>
         <nav className={styles.chips} aria-label="Jump to a provider section">
           {jumpSections.map((section) => (
             <button
@@ -692,7 +639,7 @@ export default function ProvidersPage() {
               <Icon className={styles.sectionIcon}>vpn_key</Icon>
               API key connections
               <small>
-                {isStatusFiltering || showAllApikey
+                {isFiltering || showAllApikey
                   ? apikeyEntries.length
                   : `${visibleApikeyEntries.length} of ${apikeyEntries.length}`}
               </small>
@@ -725,7 +672,7 @@ export default function ProvidersPage() {
             />
           ))}
         </ul>
-        {!isStatusFiltering && !showAllApikey && hiddenApikeyCount > 0 && (
+        {!isFiltering && !showAllApikey && hiddenApikeyCount > 0 && (
           <Button
             variant="ghost"
             onClick={() => setShowAllApikey(true)}

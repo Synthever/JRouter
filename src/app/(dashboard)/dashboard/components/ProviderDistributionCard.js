@@ -66,7 +66,7 @@ export default function ProviderDistributionCard({ stats }) {
             ))}
           </div>
           <ul className={styles.providerList} aria-label="Providers ranked by request volume">
-            {providers.slice(0, 5).map((provider) => (
+            {providers.slice(0, 3).map((provider) => (
               <li key={provider.name} className={styles.providerRow}>
                 <div className={styles.providerIdentity}>
                   <span className={styles.dot} style={{ backgroundColor: provider.color }} aria-hidden="true" />
@@ -86,7 +86,7 @@ export default function ProviderDistributionCard({ stats }) {
       )}
 
       <div className={styles.footer}>
-        {providers.length > 5 && <p className={styles.subtitle}>Showing the five busiest sources.</p>}
+        {providers.length > 3 && <p className={styles.subtitle}>Showing the three busiest sources.</p>}
         <Link href="/dashboard/providers" className={styles.navigation}>
           <span>Manage upstreams</span>
           <ArrowRight size={16} aria-hidden="true" />

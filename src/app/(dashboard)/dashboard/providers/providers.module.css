@@ -27,7 +27,7 @@
   border-radius: var(--r4);
 }
 
-/* Sticky section jump chips + status pills. */
+/* Sticky section jump chips, status pills and provider search. */
 .toolbar {
   position: sticky;
   top: calc(-1 * var(--providers-stick-offset));
@@ -41,10 +41,52 @@
   background: var(--canvas);
 }
 
+.search {
+  position: relative;
+  flex: 1 1 220px;
+  max-width: 320px;
+  min-width: 0;
+}
+
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--text-3);
+  font-size: 18px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px 0 38px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.searchInput::placeholder {
+  color: var(--text-3);
+}
+
+.searchInput:focus,
+.searchInput:focus-visible {
+  border-color: var(--text-3);
+  outline: none;
+  box-shadow: none;
+}
+
 .chips {
   display: flex;
   gap: 8px;
   max-width: 100%;
+  margin-right: auto;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -424,7 +466,10 @@
   background: var(--bg);
 }
 
-.page :is(button, a, input, select, textarea):focus-visible {
+/* Text inputs style their own focus (border-color), so the generic keyboard
+   ring only covers buttons, links, selects, textareas and checkbox/radio. */
+.page :is(button, a, select, textarea):focus-visible,
+.page :is(input[type="checkbox"], input[type="radio"]):focus-visible {
   outline: 2px solid var(--text-2);
   outline-offset: 3px;
 }
@@ -894,7 +939,6 @@
   max-height: 560px;
   padding-right: 4px;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 
 .connItem {
@@ -1570,6 +1614,37 @@
 @media (max-width: 639px) {
   .grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Mobile: only the provider search shows in the toolbar (sticky). */
+  .toolbar {
+    padding: 10px 0;
+  }
+
+  .chips,
+  .tabs {
+    display: none;
+  }
+
+  .search {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+  }
+
+  .searchInput {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .chips {
+    width: 100%;
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  .chip {
+    flex: 1 1 auto;
   }
 
   .actions,

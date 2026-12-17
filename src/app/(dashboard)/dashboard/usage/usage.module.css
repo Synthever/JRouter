@@ -11,7 +11,10 @@
   --usage-stick-offset: 32px;
 }
 
-.page :is(button, a, input, select, [tabindex]):focus-visible {
+/* Text inputs style their own focus (border-color), so the generic keyboard
+   ring only covers buttons, links, selects, tabbable regions and checkbox/radio. */
+.page :is(button, a, select, [tabindex]):focus-visible,
+.page :is(input[type="checkbox"], input[type="radio"]):focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
   border-radius: 8px;
@@ -219,8 +222,9 @@
 }
 
 .filterSelect:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
+  border-color: var(--text-3);
+  outline: none;
+  box-shadow: none;
 }
 
 .dimension {

@@ -550,6 +550,12 @@
   font-size: 12px;
 }
 
+.poolInput:focus {
+  border-color: var(--text-3);
+  outline: none;
+  box-shadow: none;
+}
+
 .loading {
   height: 72px;
   border-radius: var(--r2);

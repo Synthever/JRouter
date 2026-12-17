@@ -14,15 +14,21 @@ const execAsync = promisify(exec);
 const candidateDevinPaths = () => {
   const home = os.homedir();
   const isWin = os.platform() === "win32";
-  const localAppData = process.env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+  // Ternary, not `env || fallback`: the output tracer cannot resolve the env
+  // branch and would glob the whole Local tree at build time.
+  const localApp = process.env.LOCALAPPDATA;
   // Mirror resolveDevinBin in the executor — cover installer + common
   // package-manager locations so detection matches runtime resolution.
   return isWin
     ? [
-      path.join(localAppData, "devin", "cli", "bin", "devin.exe"),
+      localApp
+        ? path.join(localApp, "devin", "cli", "bin", "devin.exe")
+        : path.join(home, "AppData", "Local", "devin", "cli", "bin", "devin.exe"),
       path.join(home, ".local", "bin", "devin.exe"),
       path.join(home, "scoop", "shims", "devin.exe"),
-      path.join(localAppData, "Programs", "devin", "devin.exe"),
+      localApp
+        ? path.join(localApp, "Programs", "devin", "devin.exe")
+        : path.join(home, "AppData", "Local", "Programs", "devin", "devin.exe"),
     ]
     : [
       path.join(home, ".local", "share", "devin", "bin", "devin"),

@@ -56,13 +56,16 @@ const getCandidateRoots = () => {
     return [path.join(base, "Claude-3p"), path.join(base, "Claude")];
   }
   if (os.platform() === "win32") {
-    const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-    const roaming = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
+    // Ternary, not `env || fallback`: the output tracer cannot resolve the env
+    // branch and would glob the whole AppData tree at build time.
+    const home = os.homedir();
+    const localApp = process.env.LOCALAPPDATA;
+    const roaming = process.env.APPDATA;
     return [
-      path.join(localApp, "Claude-3p"),
-      path.join(roaming, "Claude-3p"),
-      path.join(localApp, "Claude"),
-      path.join(roaming, "Claude"),
+      localApp ? path.join(localApp, "Claude-3p") : path.join(home, "AppData", "Local", "Claude-3p"),
+      roaming ? path.join(roaming, "Claude-3p") : path.join(home, "AppData", "Roaming", "Claude-3p"),
+      localApp ? path.join(localApp, "Claude") : path.join(home, "AppData", "Local", "Claude"),
+      roaming ? path.join(roaming, "Claude") : path.join(home, "AppData", "Roaming", "Claude"),
     ];
   }
   return [
@@ -76,10 +79,12 @@ const getAppInstallPaths = () => {
     return ["/Applications/Claude.app", path.join(os.homedir(), "Applications", "Claude.app")];
   }
   if (os.platform() === "win32") {
-    const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+    const localApp = process.env.LOCALAPPDATA;
     const programFiles = process.env["ProgramFiles"] || "C:\\Program Files";
     return [
-      path.join(localApp, "AnthropicClaude"),
+      localApp
+        ? path.join(localApp, "AnthropicClaude")
+        : path.join(os.homedir(), "AppData", "Local", "AnthropicClaude"),
       path.join(programFiles, "Claude"),
       path.join(programFiles, "AnthropicClaude"),
     ];
@@ -107,8 +112,8 @@ const getWriteMetaPath = () => path.join(getWriteConfigDir(), "_meta.json");
 const get1pRoot = () => {
   if (os.platform() === "darwin") return path.join(os.homedir(), "Library", "Application Support", "Claude");
   if (os.platform() === "win32") {
-    const roaming = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
-    return path.join(roaming, "Claude");
+    const roaming = process.env.APPDATA;
+    return roaming ? path.join(roaming, "Claude") : path.join(os.homedir(), "AppData", "Roaming", "Claude");
   }
   return path.join(os.homedir(), ".config", "Claude");
 };

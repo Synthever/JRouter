@@ -36,8 +36,8 @@
 
 .searchInput:focus-visible {
   border-color: var(--text-3);
-  outline: 2px solid var(--text-2);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: none;
 }
 
 .scroll {
@@ -58,8 +58,8 @@
 .rail::-webkit-scrollbar,
 .rows::-webkit-scrollbar,
 .scroll::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
 }
 
 .rail::-webkit-scrollbar-track,
@@ -71,16 +71,16 @@
 .rail::-webkit-scrollbar-thumb,
 .rows::-webkit-scrollbar-thumb,
 .scroll::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
+  border: 4px solid transparent;
   border-radius: var(--r-full);
-  background: var(--line-2);
+  background-color: color-mix(in srgb, var(--text-3) 45%, transparent);
   background-clip: padding-box;
 }
 
 .rail::-webkit-scrollbar-thumb:hover,
 .rows::-webkit-scrollbar-thumb:hover,
 .scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--text-3);
+  background-color: color-mix(in srgb, var(--text-3) 80%, transparent);
   background-clip: padding-box;
 }
 
@@ -230,6 +230,7 @@
 /* Rail variant: provider browser used by the Playground and Combos pickers. */
 .railWrap {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-height: 0;
   container-type: inline-size;
@@ -420,7 +421,7 @@
 
 @container (max-width: 620px) {
   .railBody {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     /* Narrow layout stacks: the tab strip keeps its content height, the rows
        pane takes the rest and scrolls. */
     grid-template-rows: auto minmax(0, 1fr);
@@ -428,7 +429,10 @@
 
   .rail {
     flex-direction: row;
+    min-width: 0;
     overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
     padding: 10px;
     border-right: 0;
     border-bottom: 1px solid var(--line);

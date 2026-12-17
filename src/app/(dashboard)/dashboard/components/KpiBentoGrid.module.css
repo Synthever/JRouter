@@ -42,16 +42,30 @@
 .section [data-widget-id="cost"] { --surface: var(--brand-peach); }
 .section [data-widget-id="connections"] { --surface: var(--brand-ochre); }
 
+/* Sticky toolbar: matches the shell scroller padding (p-6 / lg:p-8) so it
+   parks flush with the scrollport edge. */
 .toolbar {
+  position: sticky;
+  top: -32px;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px;
+  padding: 12px 0;
+  background: var(--bg);
+}
+
+@media (max-width: 1023px) {
+  .toolbar {
+    top: -24px;
+  }
 }
 
 .rangeHeading {
   margin: 0;
+  color: var(--text);
   font-size: 18px;
   font-weight: 600;
 }

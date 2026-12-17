@@ -166,7 +166,15 @@ function ModelRestrictionPicker({ title, values, onChange, activeProviders, mode
         ))}
       </div>}
       {open && <div className={styles.pickerPanel}>
-        <ModelPickerList searchQuery={searchQuery} onSearchChange={setSearchQuery} combos={filteredCombos} groups={visibleGroups} addedModelValues={values} onSelect={(model) => { if (!model.isPlaceholder) toggle(model.value || model.name); }} />
+        <ModelPickerList
+          variant="rail"
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          combos={filteredCombos}
+          groups={visibleGroups}
+          addedModelValues={values}
+          onSelect={(model) => { if (!model.isPlaceholder) toggle(model.value || model.name); }}
+        />
       </div>}
     </div>
   );

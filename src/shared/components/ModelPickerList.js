@@ -36,6 +36,24 @@ export default function ModelPickerList({
   const [cursor, setCursor] = useState(0);
   const searchRef = useRef(null);
   const rowsRef = useRef(null);
+  const railRef = useRef(null);
+
+  // The provider strip turns horizontal in narrow layouts. A vertical wheel
+  // cannot scroll an x-only container, so translate the wheel delta instead.
+  // React's onWheel is passive, so preventDefault there is ignored and the
+  // dialog scrolls vertically at the same time; bind a non-passive listener.
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el) return undefined;
+    const handleWheel = (event) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      el.scrollLeft += event.deltaY;
+      event.preventDefault();
+    };
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [variant]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- cursor must restart at the top whenever the query or tab changes
@@ -148,7 +166,7 @@ export default function ModelPickerList({
         ) : null}
 
         <div className={styles.railBody}>
-          <div className={styles.rail} data-picker-rail role="tablist" aria-label="Providers">
+          <div className={styles.rail} data-picker-rail role="tablist" aria-label="Providers" ref={railRef}>
             <p className={styles.railHead}>Providers ({rail.providerCount})</p>
             {rail.entries.map((entry) => (
               <button

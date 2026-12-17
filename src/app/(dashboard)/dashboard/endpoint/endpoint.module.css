@@ -9,7 +9,10 @@
   container-type: inline-size;
 }
 
-.page :is(button, a, input, output):focus-visible {
+/* Text inputs style their own focus (border-color), so the generic keyboard
+   ring only covers buttons, links, outputs and checkbox/radio controls. */
+.page :is(button, a, output):focus-visible,
+.page :is(input[type="checkbox"], input[type="radio"]):focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
   border-radius: 8px;
@@ -37,10 +40,6 @@
   font-size: 16px;
   max-width: 60ch;
 }
-
-/* Summary cards --------------------------------------------------------- */
-/* The cards themselves live in components/EndpointStats.module.css: they are
-   WidgetGrid widgets, so the grid owns their sizing and colours. */
 
 /* Two-column layout ----------------------------------------------------- */
 
@@ -480,7 +479,7 @@
 .listTools {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
   flex-wrap: wrap;
   margin: 20px 0 4px;
@@ -500,12 +499,22 @@
   color: var(--text-3);
 }
 
-.filter input {
+/* The wrapper owns the focus indicator; the bare <input> must never paint its
+   own outline or border inside the field. */
+.filter:focus-within {
+  border-color: var(--text-3);
+}
+
+.filter input,
+.filter input:focus,
+.filter input:focus-visible {
   flex: 1;
   min-width: 0;
   border: 0;
+  border-radius: 0;
   background: none;
-  outline: 0;
+  outline: none;
+  box-shadow: none;
   color: var(--text);
   font-size: 14px;
 }
@@ -514,9 +523,46 @@
   cursor: pointer;
 }
 
-.count {
+.filterGroups {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.filterGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+}
+
+.filterPill {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-full);
+  background: transparent;
   color: var(--text-3);
+  font: inherit;
   font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 150ms, background-color 150ms;
+}
+
+.filterPill:hover {
+  color: var(--text);
+}
+
+.filterPill[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line);
 }
 
 .emptyState {
@@ -548,6 +594,7 @@
 .keyRow {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas: "avatar body actions";
   align-items: center;
   gap: 16px;
   padding: 20px 0;
@@ -564,6 +611,7 @@
 }
 
 .avatar {
+  grid-area: avatar;
   display: grid;
   place-items: center;
   width: 44px;
@@ -575,6 +623,7 @@
 }
 
 .keyBody {
+  grid-area: body;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -619,6 +668,7 @@
 }
 
 .keyActions {
+  grid-area: actions;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -970,20 +1020,14 @@
 }
 
 .pickerPanel {
+  display: flex;
+  flex-direction: column;
+  height: 380px;
+  min-height: 0;
   margin-top: 12px;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 16px;
-}
-
-.pickerPanel :global([data-model-scroll]) {
-  max-height: 260px;
-  padding-right: 4px;
-  scrollbar-width: none;
-}
-
-.pickerPanel :global([data-model-scroll])::-webkit-scrollbar {
-  display: none;
 }
 
 .endpointWarning {
@@ -1163,24 +1207,66 @@
     padding: 20px;
   }
 
+  .panelHead {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .panelHead .cta {
+    width: 100%;
+  }
+
+  .emptyState .ctaSm {
+    width: 100%;
+    max-width: 320px;
+  }
+
   .remoteRow {
     flex-wrap: wrap;
   }
 
   .remoteActions {
     width: 100%;
-    justify-content: flex-end;
+  }
+
+  .remoteActions > * {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
   }
 
   .keyRow {
-    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-columns: 36px minmax(0, 1fr);
+    grid-template-areas:
+      "avatar body"
+      "actions actions";
     align-items: start;
     gap: 4px 12px;
+    padding: 16px 0;
+  }
+
+  .avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    font-size: 15px;
+  }
+
+  .keyValue {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .keyMeta {
+    gap: 2px 12px;
   }
 
   .keyActions {
-    grid-column: 1 / -1;
-    justify-content: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 6px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
   }
 
   .listTools {
@@ -1192,8 +1278,19 @@
     width: 100%;
   }
 
-  .count {
-    align-self: flex-end;
+  .filterGroups {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .filterGroup {
+    width: 100%;
+  }
+
+  .filterPill {
+    flex: 1;
+    padding: 0 10px;
   }
 
   .page button:not([role="switch"]) {
@@ -1203,6 +1300,10 @@
   .iconButton {
     width: 44px;
     height: 44px;
+  }
+
+  .pickerPanel {
+    height: min(420px, 60vh);
   }
 
   .dialog input {

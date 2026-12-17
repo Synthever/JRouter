@@ -14,8 +14,12 @@
   container-type: inline-size;
 }
 
-.page :is(button, a, input, select):focus-visible,
-.drawerScope :is(button, a, input, select):focus-visible {
+/* Text inputs style their own focus (border-color), so the generic keyboard
+   ring only covers buttons, links, selects and checkbox/radio controls. */
+.page :is(button, a, select):focus-visible,
+.drawerScope :is(button, a, select):focus-visible,
+.page :is(input[type="checkbox"], input[type="radio"]):focus-visible,
+.drawerScope :is(input[type="checkbox"], input[type="radio"]):focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
   border-radius: 8px;

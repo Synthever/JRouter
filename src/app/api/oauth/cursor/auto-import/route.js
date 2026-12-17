@@ -32,27 +32,23 @@ function getCandidatePaths(platform) {
   }
 
   if (platform === "win32") {
-    const appData = process.env.APPDATA || join(home, "AppData", "Roaming");
-    const localAppData =
-      process.env.LOCALAPPDATA || join(home, "AppData", "Local");
+    // Ternary, not `env || fallback`: the output tracer cannot resolve the env
+    // branch and would glob the whole AppData tree at build time.
+    const appData = process.env.APPDATA;
+    const localAppData = process.env.LOCALAPPDATA;
     return [
-      join(appData, "Cursor", "User", "globalStorage", "state.vscdb"),
-      join(
-        appData,
-        "Cursor - Insiders",
-        "User",
-        "globalStorage",
-        "state.vscdb",
-      ),
-      join(localAppData, "Cursor", "User", "globalStorage", "state.vscdb"),
-      join(
-        localAppData,
-        "Programs",
-        "Cursor",
-        "User",
-        "globalStorage",
-        "state.vscdb",
-      ),
+      appData
+        ? join(appData, "Cursor", "User", "globalStorage", "state.vscdb")
+        : join(home, "AppData", "Roaming", "Cursor", "User", "globalStorage", "state.vscdb"),
+      appData
+        ? join(appData, "Cursor - Insiders", "User", "globalStorage", "state.vscdb")
+        : join(home, "AppData", "Roaming", "Cursor - Insiders", "User", "globalStorage", "state.vscdb"),
+      localAppData
+        ? join(localAppData, "Cursor", "User", "globalStorage", "state.vscdb")
+        : join(home, "AppData", "Local", "Cursor", "User", "globalStorage", "state.vscdb"),
+      localAppData
+        ? join(localAppData, "Programs", "Cursor", "User", "globalStorage", "state.vscdb")
+        : join(home, "AppData", "Local", "Programs", "Cursor", "User", "globalStorage", "state.vscdb"),
     ];
   }
 

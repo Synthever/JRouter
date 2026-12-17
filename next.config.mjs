@@ -26,7 +26,14 @@ const nextConfig = {
   // plugins by dynamic require, neither of which survives bundling.
   serverExternalPackages: ["better-sqlite3", "sql.js", "node:sqlite", "bun:sqlite", "open", "@aws-sdk/credential-providers"],
   turbopack: {
-    root: tracingRoot
+    root: tracingRoot,
+    resolveAlias: {
+      // Turbopack equivalent of the webpack() block below. `next build`
+      // (--turbopack) ignores webpack(), so both must stay in sync.
+      "@shadergradient/react": join(projectRoot, "node_modules/@shadergradient/react/dist/index.mjs"),
+      fs: { browser: join(projectRoot, "src/shared/empty.js") },
+      path: { browser: join(projectRoot, "src/shared/empty.js") },
+    }
   },
   outputFileTracingRoot: tracingRoot,
   outputFileTracingExcludes: {

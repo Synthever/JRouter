@@ -115,7 +115,7 @@ export default function McpMarketplaceModal({ isOpen, onClose, onAdd, addedNames
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name or description..."
-            className="flex-1 min-w-0 px-2 py-1.5 bg-surface rounded text-xs border border-border"
+            className="flex-1 min-w-0 px-2 py-1.5 bg-surface rounded text-xs border border-border focus:outline-none focus:ring-1 focus:ring-primary/50"
           />
           <select
             value={filter}

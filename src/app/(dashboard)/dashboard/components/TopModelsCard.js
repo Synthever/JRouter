@@ -25,10 +25,10 @@ export default function TopModelsCard({ stats }) {
       requests: data.requests || 0,
     }));
     list.sort((a, b) => b.requests - a.requests);
-    return list.slice(0, 6);
+    return list.slice(0, 3);
   }, [stats]);
 
-  // Keep the existing top-six denominator, and label that scope when truncated.
+  // Keep the top-three denominator, and label that scope when truncated.
   const totalModelRequests = models.reduce((sum, model) => sum + model.requests, 0) || 1;
   const truncated = Object.keys(stats?.byModel || {}).length > models.length;
 
@@ -38,7 +38,7 @@ export default function TopModelsCard({ stats }) {
         <div>
           <h2 id={headingId} className={styles.title}>Top models</h2>
           <p className={styles.subtitle}>
-            {truncated ? "Top 6 models, ranked by requests" : `${models.length} active ${models.length === 1 ? "model" : "models"}, ranked by requests`}
+            {truncated ? "Top 3 models, ranked by requests" : `${models.length} active ${models.length === 1 ? "model" : "models"}, ranked by requests`}
           </p>
         </div>
       </div>
@@ -71,7 +71,7 @@ export default function TopModelsCard({ stats }) {
       )}
 
       <div className={styles.footer}>
-        {truncated && <p className={styles.subtitle}>Shares are relative to these six models.</p>}
+        {truncated && <p className={styles.subtitle}>Shares are relative to these three models.</p>}
         <Link href="/dashboard/combos" className={styles.navigation}>
           <span>View combos and adapters</span>
           <ArrowRight size={16} aria-hidden="true" />

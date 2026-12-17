@@ -47,8 +47,8 @@
 }
 
 .transcript::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
 }
 
 .transcript::-webkit-scrollbar-track {
@@ -56,14 +56,14 @@
 }
 
 .transcript::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
+  border: 4px solid transparent;
   border-radius: var(--r-full);
-  background: var(--line-2);
+  background-color: color-mix(in srgb, var(--text-3) 45%, transparent);
   background-clip: padding-box;
 }
 
 .transcript::-webkit-scrollbar-thumb:hover {
-  background: var(--text-3);
+  background-color: color-mix(in srgb, var(--text-3) 80%, transparent);
   background-clip: padding-box;
 }
 
@@ -861,6 +861,12 @@
   color: var(--text);
   font-size: 12px;
   text-align: right;
+}
+
+.tokenCustom input:focus {
+  border-color: var(--text-3);
+  outline: none;
+  box-shadow: none;
 }
 
 .settingsToggle {

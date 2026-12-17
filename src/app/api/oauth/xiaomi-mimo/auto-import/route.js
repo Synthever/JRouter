@@ -31,9 +31,15 @@ function getCandidatePaths() {
 
   // Windows: also check USERPROFILE-based XDG
   if (process.platform === "win32") {
-    const appData = process.env.APPDATA || join(home, "AppData", "Roaming");
+    // Ternary, not `env || fallback`: the output tracer cannot resolve the env
+    // branch and would glob the whole AppData tree at build time.
+    const appData = process.env.APPDATA;
     // Desktop's own storage (may have separate credentials in the future)
-    paths.push(join(appData, "Xiaomi MiMo", "auth.json"));
+    paths.push(
+      appData
+        ? join(appData, "Xiaomi MiMo", "auth.json")
+        : join(home, "AppData", "Roaming", "Xiaomi MiMo", "auth.json"),
+    );
   }
 
   // macOS

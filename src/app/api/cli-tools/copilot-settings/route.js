@@ -11,7 +11,12 @@ const getConfigPath = () => {
   const home = os.homedir();
   const platform = os.platform();
   if (platform === "win32") {
-    return path.join(process.env.APPDATA || home, "Code", "User", "chatLanguageModels.json");
+    // Keep the env override in a ternary: `process.env.APPDATA || <known path>`
+    // is unresolvable for the output tracer, which then globs the whole home
+    // tree at build time (about 5 minutes and a 36 MB trace per route).
+    return process.env.APPDATA
+      ? path.join(process.env.APPDATA, "Code", "User", "chatLanguageModels.json")
+      : path.join(home, "AppData", "Roaming", "Code", "User", "chatLanguageModels.json");
   }
   if (platform === "darwin") {
     return path.join(home, "Library", "Application Support", "Code", "User", "chatLanguageModels.json");

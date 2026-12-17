@@ -196,8 +196,7 @@
 
 .configuration :is(input, select, textarea):focus {
   border-color: var(--text-2);
-  outline: 2px solid var(--text-2);
-  outline-offset: 2px;
+  outline: none;
   box-shadow: none;
 }
 
@@ -501,6 +500,12 @@
 
 .searchInput::placeholder {
   color: var(--text-3);
+}
+
+.searchInput:focus {
+  border-color: var(--text-3);
+  outline: none;
+  box-shadow: none;
 }
 
 .tabs {

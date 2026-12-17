@@ -217,8 +217,8 @@
 
 .search input:focus-visible {
   border-color: var(--text-3);
-  outline: 2px solid var(--text-2);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: none;
 }
 
 .filters {
@@ -633,8 +633,8 @@
 
 .textarea:focus-visible {
   border-color: var(--text-3);
-  outline: 2px solid var(--text-2);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: none;
 }
 
 .hint {
