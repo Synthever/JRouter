@@ -68,3 +68,40 @@ export function parseClaudeAuthJson(input) {
   if (scope) result.scope = scope;
   return result;
 }
+
+// Builds the Claude Code credentials file (~/.claude/.credentials.json) from a
+// stored `claude` connection, so an exported key can be imported elsewhere with
+// parseClaudeAuthJson (or dropped straight into Claude Code).
+export function formatClaudeAuthJson(connection) {
+  const accessTokenRaw = connection?.accessToken;
+  const accessToken = typeof accessTokenRaw === "string" ? accessTokenRaw.trim() : "";
+  if (!accessToken) {
+    throw new Error("Connection has no accessToken");
+  }
+
+  const refreshTokenRaw = connection?.refreshToken;
+  const refreshToken =
+    typeof refreshTokenRaw === "string" && refreshTokenRaw.trim() ? refreshTokenRaw.trim() : null;
+
+  let expiresMs = null;
+  const expiresRaw = connection?.expiresAt;
+  if (typeof expiresRaw === "number" && Number.isFinite(expiresRaw)) {
+    expiresMs = expiresRaw > 1e12 ? expiresRaw : expiresRaw * 1000;
+  } else if (typeof expiresRaw === "string" && expiresRaw.trim()) {
+    const parsed = Date.parse(expiresRaw);
+    if (Number.isFinite(parsed)) expiresMs = parsed;
+  }
+
+  const scopesRaw = connection?.scopes ?? connection?.scope;
+  const scopes = Array.isArray(scopesRaw)
+    ? scopesRaw.filter((entry) => typeof entry === "string" && entry.trim())
+    : typeof scopesRaw === "string"
+      ? scopesRaw.split(/\s+/).filter(Boolean)
+      : [];
+
+  const oauth = { accessToken };
+  if (refreshToken) oauth.refreshToken = refreshToken;
+  if (expiresMs !== null) oauth.expiresAt = expiresMs;
+  oauth.scopes = scopes;
+  return { claudeAiOauth: oauth };
+}

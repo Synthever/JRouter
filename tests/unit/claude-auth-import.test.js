@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseClaudeAuthJson } from "@/lib/oauth/claudeAuthImport";
+import { parseClaudeAuthJson, formatClaudeAuthJson } from "@/lib/oauth/claudeAuthImport";
 
 describe("parseClaudeAuthJson", () => {
   it("normalizes the Claude Code credentials wrapper", () => {
@@ -51,5 +51,42 @@ describe("parseClaudeAuthJson", () => {
     expect(() => parseClaudeAuthJson("{ not json")).toThrow(/not valid JSON/);
     expect(() => parseClaudeAuthJson({ claudeAiOauth: {} })).toThrow(/no accessToken/);
     expect(() => parseClaudeAuthJson("   ")).toThrow(/required/);
+  });
+});
+
+describe("formatClaudeAuthJson", () => {
+  it("round-trips a stored connection through the Claude Code wrapper", () => {
+    const expiresAt = "2026-12-31T00:00:00.000Z";
+    const exported = formatClaudeAuthJson({
+      accessToken: "***",
+      refreshToken: "***",
+      expiresAt,
+      scope: "user:inference user:profile",
+    });
+    expect(exported).toEqual({
+      claudeAiOauth: {
+        accessToken: "***",
+        refreshToken: "***",
+        expiresAt: Date.parse(expiresAt),
+        scopes: ["user:inference", "user:profile"],
+      },
+    });
+
+    const reimported = parseClaudeAuthJson(JSON.stringify(exported));
+    expect(reimported.accessToken).toBe("***");
+    expect(reimported.refreshToken).toBe("***");
+    expect(reimported.expiresAt).toBe(expiresAt);
+    expect(reimported.scope).toBe("user:inference user:profile");
+  });
+
+  it("omits a missing refresh token and tolerates missing scope/expiry", () => {
+    expect(formatClaudeAuthJson({ accessToken: "tok", refreshToken: null, scopes: [] })).toEqual({
+      claudeAiOauth: { accessToken: "tok", scopes: [] },
+    });
+  });
+
+  it("rejects a connection without an access token", () => {
+    expect(() => formatClaudeAuthJson({ refreshToken: "ref" })).toThrow(/no accessToken/);
+    expect(() => formatClaudeAuthJson(null)).toThrow(/no accessToken/);
   });
 });

@@ -10,7 +10,7 @@ import CooldownTimer from "./CooldownTimer";
 import StatusBadge from "@/shared/components/StatusBadge";
 import styles from "../providers.module.css";
 
-export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, oneByOneStatus = null, autoPing = null }) {
+export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, onExportAuth = null, oneByOneStatus = null, autoPing = null }) {
   const [showProxyDropdown, setShowProxyDropdown] = useState(false);
   const [updatingProxy, setUpdatingProxy] = useState(false);
   const proxyDropdownRef = useRef(null);
@@ -319,6 +319,17 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
               </button>
             </Tooltip>
           )}
+          {onExportAuth && (
+            <button
+              onClick={onExportAuth}
+              className={styles.connButton}
+              aria-label={`Export auth for ${displayName}`}
+              title="Export auth JSON (Claude Code credentials)"
+            >
+              <Icon size={16}>download</Icon>
+              <span>Export auth</span>
+            </button>
+          )}
           <button onClick={onEdit} className={styles.iconButton} aria-label={`Edit ${displayName}`} title={`Edit ${displayName}`}>
             <Icon size={16}>edit</Icon>
           </button>
@@ -367,6 +378,7 @@ ConnectionRow.propTypes = {
   onUpdateProxy: PropTypes.func,
   onEdit: PropTypes.func.isRequired,
   onDelete: PropTypes.func.isRequired,
+  onExportAuth: PropTypes.func,
   oneByOneStatus: PropTypes.shape({
     state: PropTypes.string,
     error: PropTypes.string,

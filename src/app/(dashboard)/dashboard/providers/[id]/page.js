@@ -1165,6 +1165,31 @@ export default function ProviderDetailPage() {
     }
   };
 
+  // Claude Code: download one connection's credentials file so a single key can
+  // be moved to another router/instance. The server builds the claudeAiOauth
+  // wrapper from the stored (unredacted) token pair.
+  const handleExportClaudeAuth = async (connection) => {
+    try {
+      const res = await fetch(
+        `/api/providers/${encodeURIComponent(providerId)}/connections/${encodeURIComponent(connection.id)}/auth`
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to export auth");
+      const blob = new Blob([JSON.stringify(data.auth, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const label = (connection.name || connection.email || connection.id).replace(/[^a-zA-Z0-9._-]+/g, "-");
+      a.href = url;
+      a.download = `claude-auth-${label}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      useNotificationStore.getState().error(error.message);
+    }
+  };
+
   // Rows follow routing order: healthy keys first, then the demotion queue. The
   // arrows move a key inside its own group, so a click always matches the list.
   const overlayOn = providerDemoteOnError !== false;
@@ -1226,6 +1251,9 @@ export default function ProviderDetailPage() {
                   setShowEditModal(true);
                 }}
                 onDelete={() => handleDelete(conn.id)}
+                onExportAuth={providerId === "claude" && (conn.authType || "apikey") === "oauth"
+                  ? () => handleExportClaudeAuth(conn)
+                  : null}
                 oneByOneStatus={oneByOneResults[conn.id] || null}
           />
         </div>
