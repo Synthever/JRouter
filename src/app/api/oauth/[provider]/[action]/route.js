@@ -305,6 +305,35 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "Invalid or empty request body" }, { status: 400 });
     }
 
+    // Claude Code auth JSON import: paste the credentials file instead of OAuth.
+    if (action === "import-auth" && provider === "claude") {
+      const { parseClaudeAuthJson } = await import("@/lib/oauth/claudeAuthImport");
+      let tokens;
+      try {
+        tokens = parseClaudeAuthJson(body?.json ?? body?.authJson ?? body);
+      } catch (err) {
+        return NextResponse.json({ error: err.message }, { status: 400 });
+      }
+      const name = typeof body?.name === "string" && body.name.trim() ? body.name.trim() : undefined;
+      const connection = await createProviderConnection({
+        provider: "claude",
+        authType: "oauth",
+        ...tokens,
+        testStatus: "active",
+        ...(name ? { name } : {}),
+      });
+      return NextResponse.json({
+        success: true,
+        connection: {
+          id: connection.id,
+          provider: connection.provider,
+          email: connection.email,
+          name: connection.name,
+          displayName: connection.displayName,
+        },
+      });
+    }
+
     if (action === "register-session") {
       // Register proxy session out of URL query (state) + body (codeVerifier).
       // Zed's codeVerifier encodes the RSA private key — must stay out of URL/logs.

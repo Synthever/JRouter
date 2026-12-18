@@ -31,6 +31,17 @@ const PASTE_TOKEN_PROVIDERS = {
   },
 };
 
+// Providers that can import a pasted auth JSON instead of running OAuth.
+// Claude Code writes its credentials to ~/.claude/.credentials.json.
+const AUTH_JSON_PROVIDERS = {
+  claude: {
+    instructions:
+      "Paste the contents of ~/.claude/.credentials.json (macOS: Keychain item \"Claude Code-credentials\"). The JSON has a claudeAiOauth block with accessToken and refreshToken.",
+    placeholder:
+      '{"claudeAiOauth":{"accessToken":"***","refreshToken":"***","expiresAt":1797634335626,"scopes":[]}}',
+  },
+};
+
 /**
  * OAuth Modal Component
  * - Localhost: Auto callback via popup message
@@ -45,8 +56,10 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   const [deviceData, setDeviceData] = useState(null);
   const [polling, setPolling] = useState(false);
   // trae/windsurf: choose between browser OAuth (proxy) and paste-token (import)
-  const [authMode, setAuthMode] = useState("browser"); // "browser" | "paste-token"
+  const [authMode, setAuthMode] = useState("browser"); // "browser" | "paste-token" | "auth-json"
   const [pasteToken, setPasteToken] = useState("");
+  const [authJson, setAuthJson] = useState("");
+  const [importingAuth, setImportingAuth] = useState(false);
   const [ideStatus, setIdeStatus] = useState(null);
   const popupRef = useRef(null);
   const pollingAbortRef = useRef(false);
@@ -497,8 +510,10 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     setIsDeviceCode(false);
     setDeviceData(null);
     setPolling(false);
-    setAuthMode("browser");
+    setAuthMode(AUTH_JSON_PROVIDERS[provider] ? "auth-json" : "browser");
     setPasteToken("");
+    setAuthJson("");
+    setImportingAuth(false);
     setIdeStatus(null);
     pollingAbortRef.current = false;
     flowRef.current = { proxyStarted: false, proxyProvider: null, stopSent: false };
@@ -509,7 +524,9 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         .then((data) => setIdeStatus(data))
         .catch(() => setIdeStatus({ installed: false, path: null }));
     }
-    startOAuthFlowRef.current();
+    // Auth-JSON providers choose between OAuth and pasting credentials, so the
+    // browser flow (and its popup) only starts when the user picks it.
+    if (!AUTH_JSON_PROVIDERS[provider]) startOAuthFlowRef.current();
   }, [isOpen, provider]);
 
   // Cleanup when the modal closes: abort polling and stop the proxy THIS
@@ -744,6 +761,26 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     }
   };
 
+  const handleImportAuthJson = async () => {
+    setError(null);
+    setImportingAuth(true);
+    try {
+      const res = await fetch(`/api/oauth/${provider}/import-auth`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ json: authJson }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Import failed");
+      setStep("success");
+      onSuccessRef.current?.();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setImportingAuth(false);
+    }
+  };
+
   // Clear session on modal close + cleanup proxy (idempotent: the owned
   // proxy is stopped at most once across effect-close, button-close, and
   // Escape/backdrop-close — all funnel through here or the close effect).
@@ -766,6 +803,48 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   return (
     <Modal isOpen={isOpen} title={modalTitle} onClose={handleClose} size="lg">
       <div className="flex flex-col gap-4">
+        {/* Auth-JSON providers (claude): pick OAuth or paste the credentials file */}
+        {AUTH_JSON_PROVIDERS[provider] && (step === "waiting" || step === "input" || step === "error") && (
+          <>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => { setAuthMode("browser"); setError(null); setStep("waiting"); startOAuthFlow(); }}
+                className={`flex-1 rounded-lg border px-3 py-2 text-sm transition-colors ${authMode === "browser" ? "border-primary bg-primary/10 text-primary" : "border-border text-text-muted hover:text-primary"}`}
+              >
+                🌐 Sign in with browser
+              </button>
+              <button
+                type="button"
+                onClick={() => { setAuthMode("auth-json"); setError(null); setStep("waiting"); }}
+                className={`flex-1 rounded-lg border px-3 py-2 text-sm transition-colors ${authMode === "auth-json" ? "border-primary bg-primary/10 text-primary" : "border-border text-text-muted hover:text-primary"}`}
+              >
+                📋 Import auth JSON
+              </button>
+            </div>
+
+            {authMode === "auth-json" && (
+              <div className="space-y-3">
+                <p className="text-sm text-text-muted">{AUTH_JSON_PROVIDERS[provider].instructions}</p>
+                <textarea
+                  value={authJson}
+                  onChange={(e) => setAuthJson(e.target.value)}
+                  placeholder={AUTH_JSON_PROVIDERS[provider].placeholder}
+                  spellCheck={false}
+                  className="w-full min-h-[160px] rounded-lg border border-border bg-transparent p-3 font-mono text-xs"
+                />
+                {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
+                <div className="flex gap-2">
+                  <Button onClick={handleImportAuthJson} fullWidth disabled={!authJson.trim() || importingAuth}>
+                    {importingAuth ? "Importing..." : "Import"}
+                  </Button>
+                  <Button onClick={handleClose} variant="ghost" fullWidth>Cancel</Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
         {/* Proxy OAuth (trae/windsurf/zed): browser flow; paste-token only when configured */}
         {PROXY_OAUTH_PROVIDERS.has(provider) && (step === "waiting" || step === "input" || step === "error") && (
           <>
@@ -843,7 +922,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         )}
 
         {/* Waiting + Manual Input combined (non-device-code, non-proxy) */}
-        {(step === "waiting" || step === "input") && !isDeviceCode && !PROXY_OAUTH_PROVIDERS.has(provider) && (
+        {(step === "waiting" || step === "input") && !isDeviceCode && !PROXY_OAUTH_PROVIDERS.has(provider) && (!AUTH_JSON_PROVIDERS[provider] || authMode === "browser") && (
           <>
             {/* Option A: Auto via popup */}
             <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-lg bg-sidebar/50">
