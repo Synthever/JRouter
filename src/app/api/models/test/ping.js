@@ -43,10 +43,16 @@ async function getInternalHeaders() {
   let apiKey = null;
   try {
     const keys = await getApiKeys();
-    // Prefer an unrestricted key so a dashboard model test is not refused just
-    // because the first key happens to be restricted.
+    // Prefer an unrestricted owner key: a `user` key may only call published
+    // model ids, so it would 403 every direct provider model test, and a
+    // restricted key would refuse models outside its allow list.
     const activeKeys = keys.filter((k) => k.isActive !== false);
-    apiKey = (activeKeys.find((k) => !k.access?.restricted) || activeKeys[0])?.key || null;
+    const preferred =
+      activeKeys.find((k) => k.role !== "user" && !k.access?.restricted) ||
+      activeKeys.find((k) => k.role !== "user") ||
+      activeKeys.find((k) => !k.access?.restricted) ||
+      activeKeys[0];
+    apiKey = preferred?.key || null;
   } catch {}
 
   const headers = { "Content-Type": "application/json" };
