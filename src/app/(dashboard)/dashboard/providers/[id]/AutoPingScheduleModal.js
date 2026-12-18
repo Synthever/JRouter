@@ -80,10 +80,10 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
       title="Auto-ping settings"
       size="lg"
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={handleSave} disabled={!canSave}>Save</Button>
-        </>
+        <div className="flex w-full gap-2.5 sm:w-auto">
+          <Button variant="secondary" onClick={onClose} className="h-11 flex-1 sm:flex-none">Cancel</Button>
+          <Button onClick={handleSave} disabled={!canSave} className="h-11 flex-1 sm:flex-none">Save</Button>
+        </div>
       }
     >
       <div className="flex flex-col gap-4">
@@ -100,16 +100,16 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
                 type="button"
                 onClick={() => update({ mode: option.value })}
                 className={cn(
-                  "flex h-9 items-center justify-center gap-1.5 rounded-[8px] px-3 text-sm font-medium transition-all",
+                  "flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[8px] px-2 py-1.5 text-xs font-medium transition-all sm:h-9 sm:min-h-0 sm:flex-row sm:gap-1.5 sm:px-3 sm:py-0 sm:text-sm",
                   isSelected
                     ? "bg-surface text-text-main shadow-sm"
                     : "text-text-muted hover:text-text-main"
                 )}
               >
-                <span className="material-symbols-outlined text-[15px] leading-none">
+                <span className="material-symbols-outlined text-[18px] leading-none sm:text-[15px]">
                   {option.icon}
                 </span>
-                <span>{option.label}</span>
+                <span className="whitespace-nowrap">{option.label}</span>
               </button>
             );
           })}

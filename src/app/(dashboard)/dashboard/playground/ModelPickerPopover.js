@@ -2,6 +2,7 @@
 
 import PropTypes from "prop-types";
 import { useEffect, useLayoutEffect, useRef } from "react";
+import Icon from "@/shared/components/Icon";
 import ModelPickerList from "@/shared/components/ModelPickerList";
 import { useModelCatalog } from "@/shared/hooks/useModelCatalog";
 import styles from "./ModelPickerPopover.module.css";
@@ -29,12 +30,21 @@ export default function ModelPickerPopover({
     if (!isOpen) return undefined;
     const popover = ref.current;
     if (!popover) return undefined;
+    // Clamp to the visible area: on mobile the on-screen keyboard shrinks the
+    // visual viewport but not innerHeight, so the picker would otherwise grow
+    // over the navbar while the composer rides up above the keyboard.
     const updateHeight = () => {
-      popover.style.setProperty("--picker-max-height", `${Math.max(240, window.innerHeight - 260)}px`);
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      popover.style.setProperty("--picker-max-height", `${Math.max(200, viewportHeight - 260)}px`);
+      popover.style.setProperty("--picker-visible-height", `${Math.max(200, viewportHeight)}px`);
     };
     updateHeight();
     window.addEventListener("resize", updateHeight);
-    return () => window.removeEventListener("resize", updateHeight);
+    window.visualViewport?.addEventListener("resize", updateHeight);
+    return () => {
+      window.removeEventListener("resize", updateHeight);
+      window.visualViewport?.removeEventListener("resize", updateHeight);
+    };
   }, [isOpen]);
 
   useEffect(() => {
@@ -77,6 +87,14 @@ export default function ModelPickerPopover({
 
   return (
     <div ref={ref} className={styles.popover} role="dialog" aria-label="Select a model">
+      <button
+        type="button"
+        className={styles.close}
+        onClick={onClose}
+        aria-label="Close model picker"
+      >
+        <Icon>close</Icon>
+      </button>
       <ModelPickerList
         variant="rail"
         searchQuery={searchQuery}
@@ -85,7 +103,6 @@ export default function ModelPickerPopover({
         groups={visibleGroups}
         selectedModel={selectedModel}
         onSelect={handleSelect}
-        autoFocusSearch
         emptyLabel="No model matches that search"
         favorites={favorites}
         onToggleFavorite={onToggleFavorite}

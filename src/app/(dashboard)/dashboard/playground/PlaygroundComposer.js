@@ -100,7 +100,7 @@ export default function PlaygroundComposer({
   };
 
   return (
-    <div className={styles.composerShell}>
+    <div className={styles.composerShell} data-picker-open={pickerOpen || undefined}>
       <div className={styles.column}>
         <div className={styles.composerWrap}>
           {picker}

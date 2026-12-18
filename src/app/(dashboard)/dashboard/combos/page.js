@@ -16,7 +16,6 @@ import controls from "@/shared/components/DashboardControls.module.css";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { useModelCaps } from "@/shared/hooks/useModelCaps";
 import { aggregateComboCapabilities } from "open-sse/providers/capabilities.js";
-import ComboStats from "./components/ComboStats";
 import styles from "./combos.module.css";
 
 // Validate combo name: only a-z, A-Z, 0-9, -, _
@@ -132,8 +131,6 @@ export default function CombosPage() {
   const someSelected = selectedIds.length > 0;
 
   const publicIdOf = (combo) => combo.publicName || combo.name;
-  const publicCount = combos.filter((combo) => combo.visibility === "public").length;
-  const routedModelCount = new Set(combos.flatMap((combo) => combo.models)).size;
   const visibleCombos = combos.filter((combo) => {
     if (visibilityFilter && combo.visibility !== visibilityFilter) return false;
     if (!search) return true;
@@ -148,18 +145,6 @@ export default function CombosPage() {
   // Card grid resolves combo members' capabilities through this lookup so a
   // nested combo reports its aggregate limits instead of the raw model's.
   const comboByName = Object.fromEntries(combos.map((combo) => [combo.name, combo.models]));
-  const memberCount = combos.reduce((total, combo) => total + combo.models.length, 0);
-  const strategyCounts = { fallback: 0, "round-robin": 0, fusion: 0 };
-  for (const combo of combos) {
-    const key = comboStrategies[combo.name]?.fallbackStrategy || "fallback";
-    if (strategyCounts[key] != null) strategyCounts[key] += 1;
-  }
-  const topStrategy = combos.length
-    ? Object.keys(strategyCounts).sort((a, b) => strategyCounts[b] - strategyCounts[a])[0]
-    : null;
-  const strategyNote = combos.length
-    ? `${strategyCounts.fallback} fallback · ${strategyCounts["round-robin"]} round robin · ${strategyCounts.fusion} fusion`
-    : "No combos yet";
   const enabledAdapterCount = CAPACITY_ADAPTER_CAPS.filter((cap) => capacityAdapter[cap.key]?.enabled).length;
 
   const jumpToSection = (key) => {
@@ -471,11 +456,6 @@ export default function CombosPage() {
   if (loading) {
     return (
       <div className={`dashboard-surface ${styles.page}`} aria-busy="true" aria-label="Loading combos">
-        <div className={styles.stats}>
-          {[0, 1, 2].map((card) => (
-            <Skeleton key={card} className={styles.statSkeleton} />
-          ))}
-        </div>
         <div className={styles.section}>
           <Skeleton className="mb-5 h-4 w-40" />
           <div className={styles.grid}>
@@ -522,17 +502,6 @@ export default function CombosPage() {
           </Button>
         </div>
       </header>
-
-      <ComboStats
-        totalCombos={combos.length}
-        publicCount={publicCount}
-        privateCount={combos.length - publicCount}
-        routedModelCount={routedModelCount}
-        memberCount={memberCount}
-        chainCount={combos.length}
-        topStrategyLabel={topStrategy ? STRATEGY_LABEL[topStrategy] : "None"}
-        strategyNote={strategyNote}
-      />
 
       <div className={styles.toolbar}>
         <nav className={styles.chips} aria-label="Jump to a combos section">

@@ -110,6 +110,28 @@ export default function PlaygroundSettingsPopover({ settings, onChange, onClose,
           <span>1.0 (Balanced)</span>
           <span>2.0 (Creative)</span>
         </div>
+
+        <label className={styles.tokenCustom}>
+          <span>Top P</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            max="1"
+            step="0.05"
+            placeholder="default"
+            aria-describedby="top-p-hint"
+            value={topPDraft}
+            onChange={(event) => setTopPDraft(event.target.value)}
+            onBlur={commitTopP}
+            onKeyDown={(event) => { if (event.key === "Enter") commitTopP(); }}
+          />
+        </label>
+        <p id="top-p-hint" className={styles.settingsHint}>
+          Nucleus sampling: the model only considers the most likely tokens whose
+          combined probability reaches P. Lower is more focused, higher is more
+          varied. Empty uses the provider default.
+        </p>
       </div>
 
       <div className={styles.settingsBlock}>
@@ -139,21 +161,6 @@ export default function PlaygroundSettingsPopover({ settings, onChange, onClose,
             onChange={(event) => setTokensDraft(event.target.value)}
             onBlur={commitTokens}
             onKeyDown={(event) => { if (event.key === "Enter") commitTokens(); }}
-          />
-        </label>
-
-        <label className={styles.tokenCustom}>
-          <span>Top P</span>
-          <input
-            type="number"
-            min="0"
-            max="1"
-            step="0.05"
-            placeholder="default"
-            value={topPDraft}
-            onChange={(event) => setTopPDraft(event.target.value)}
-            onBlur={commitTopP}
-            onKeyDown={(event) => { if (event.key === "Enter") commitTopP(); }}
           />
         </label>
       </div>

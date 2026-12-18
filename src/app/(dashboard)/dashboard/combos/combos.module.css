@@ -46,21 +46,7 @@
   max-width: 60ch;
 }
 
-/* Summary skeleton ------------------------------------------------------ */
-/* The live cards are WidgetGrid widgets rendered by components/ComboStats,
-   which owns their sizing and colours. */
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  min-width: 0;
-}
-
-.statSkeleton {
-  min-height: 160px;
-  border-radius: var(--r4);
-}
-
+/* Loading skeleton ------------------------------------------------------ */
 .cardSkeleton {
   min-height: 200px;
   border-radius: var(--r3);
@@ -1080,17 +1066,20 @@
     gap: 12px;
   }
 
-  .stats {
-    grid-template-columns: 1fr;
-  }
-
   .toolbar {
-    gap: 8px;
+    gap: 10px;
+    padding: 0 0 10px;
   }
 
   .chips,
   .tabs {
     width: 100%;
+  }
+
+  .chip {
+    flex: 1;
+    justify-content: center;
+    height: 44px;
   }
 
   .tabs {
@@ -1100,6 +1089,7 @@
   .tab {
     flex: 1;
     min-width: 0;
+    height: 44px;
     padding-inline: 10px;
   }
 
@@ -1109,7 +1099,21 @@
   }
 
   .listToolbar {
-    gap: 8px;
+    gap: 16px 12px;
+  }
+
+  .actions {
+    width: 100%;
+  }
+
+  .actions > button {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .toolbarSearch input,
+  .selectAll {
+    min-height: 44px;
   }
 
   .toolbarSearch,

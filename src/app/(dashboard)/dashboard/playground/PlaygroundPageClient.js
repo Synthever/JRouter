@@ -184,7 +184,9 @@ export default function PlaygroundPageClient() {
   }, [favorites, favoritesHydrated]);
 
   useEffect(() => {
-    textareaRef.current?.focus();
+    // Do not pop the mobile keyboard on entry: focus the chat field only when
+    // the user taps it. A pointerless (keyboard/AT) user still gets focus.
+    if (!window.matchMedia?.("(pointer: coarse)").matches) textareaRef.current?.focus();
     return () => cancelAll();
   }, [cancelAll]);
 
@@ -338,7 +340,6 @@ export default function PlaygroundPageClient() {
       return { ...session, model: next, messages };
     });
     setPickerOpen(false);
-    inputRefFocus();
   };
 
   const resetTransient = () => {
