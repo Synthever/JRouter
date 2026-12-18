@@ -264,6 +264,13 @@ export function createSSEStream(options = {}) {
           controller.enqueue(sharedEncoder.encode(output));
           // Responses clients (codex CLI) close on response.completed instead of [DONE]
           if (responsesTerminal) finalizeStream();
+          // OpenAI clients close the HTTP stream as soon as they read the
+          // sentinel, which cancels the reader before flush() can run. Record
+          // usage now, while the transform is still alive.
+          if (trimmed.startsWith("data:") && trimmed.slice(5).trim() === "[DONE]") {
+            streamDoneSent = true;
+            finalizeStream();
+          }
           continue;
         }
 
