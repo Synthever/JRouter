@@ -305,20 +305,33 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "Invalid or empty request body" }, { status: 400 });
     }
 
-    // Claude Code auth JSON import: paste the credentials file instead of OAuth.
-    if (action === "import-auth" && provider === "claude") {
-      const { parseClaudeAuthJson } = await import("@/lib/oauth/claudeAuthImport");
-      let tokens;
+    // Auth JSON import for any OAuth provider: paste/upload an exported auth
+    // file (or a Claude Code credentials file) instead of running OAuth.
+    if (action === "import-auth") {
+      const { parseProviderAuthJson } = await import("@/lib/oauth/providerAuthJson");
+      let parsed;
       try {
-        tokens = parseClaudeAuthJson(body?.json ?? body?.authJson ?? body);
+        parsed = parseProviderAuthJson(body?.json ?? body?.authJson ?? body);
       } catch (err) {
         return NextResponse.json({ error: err.message }, { status: 400 });
       }
-      const name = typeof body?.name === "string" && body.name.trim() ? body.name.trim() : undefined;
+      if (parsed.provider && parsed.provider !== provider) {
+        return NextResponse.json(
+          { error: `Auth JSON belongs to ${parsed.provider}, not ${provider}` },
+          { status: 400 },
+        );
+      }
+      const name =
+        typeof body?.name === "string" && body.name.trim()
+          ? body.name.trim()
+          : (parsed.profile?.name || undefined);
       const connection = await createProviderConnection({
-        provider: "claude",
+        provider,
         authType: "oauth",
-        ...tokens,
+        ...parsed.tokens,
+        ...(parsed.profile?.email ? { email: parsed.profile.email } : {}),
+        ...(parsed.profile?.displayName ? { displayName: parsed.profile.displayName } : {}),
+        ...(parsed.providerSpecificData ? { providerSpecificData: parsed.providerSpecificData } : {}),
         testStatus: "active",
         ...(name ? { name } : {}),
       });

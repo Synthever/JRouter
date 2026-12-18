@@ -1,37 +1,33 @@
 import { NextResponse } from "next/server";
 import { getProviderConnectionById } from "@/models";
-import { formatClaudeAuthJson } from "@/lib/oauth/claudeAuthImport";
+import { formatProviderAuthJson } from "@/lib/oauth/providerAuthJson";
 
-// GET /api/providers/[id]/connections/[connectionId]/auth — export one Claude
-// Code connection as its credentials JSON so it can be moved to another
-// router/instance or dropped into ~/.claude/.credentials.json. `id` is the
-// provider id ("claude"); the list endpoint strips tokens, this one exists to
-// return them (dashboard-authenticated through the API guard).
+// GET /api/providers/[id]/connections/[connectionId]/auth — export one
+// connection as a portable auth JSON (OAuth tokens, or the credential for
+// key/cookie connections) so a single key can be moved to another router or
+// re-imported here. `id` is the provider id. The list endpoint strips
+// credentials, this one exists to return them (dashboard-authenticated through
+// the API guard).
 export async function GET(request, { params }) {
   try {
     const { id: providerId, connectionId } = await params;
-    if (providerId !== "claude") {
-      return NextResponse.json({ error: "Auth export is only supported for claude" }, { status: 400 });
-    }
 
     const connection = await getProviderConnectionById(connectionId);
-    if (!connection || connection.provider !== "claude") {
+    if (!connection || connection.provider !== providerId) {
       return NextResponse.json({ error: "Connection not found" }, { status: 404 });
-    }
-    if ((connection.authType || "apikey") !== "oauth") {
-      return NextResponse.json({ error: "Connection is not an OAuth connection" }, { status: 400 });
     }
 
     let auth;
     try {
-      auth = formatClaudeAuthJson(connection);
+      auth = formatProviderAuthJson(connection);
     } catch (err) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }
 
     return NextResponse.json(
       {
-        provider: "claude",
+        provider: providerId,
+        authType: connection.authType || (connection.accessToken ? "oauth" : "apikey"),
         connection: {
           id: connection.id,
           name: connection.name || null,
@@ -44,7 +40,7 @@ export async function GET(request, { params }) {
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    console.error("[claude-auth-export] failed:", error);
+    console.error("[auth-export] failed:", error);
     return NextResponse.json({ error: "Failed to export auth" }, { status: 500 });
   }
 }

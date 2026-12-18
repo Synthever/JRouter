@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Button, Input, Modal, Select } from "@/shared/components";
 import StatusBadge from "@/shared/components/StatusBadge";
@@ -67,6 +67,46 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   const [bulkResult, setBulkResult] = useState(null); // { success, failed }
   const [jsonText, setJsonText] = useState("");
   const [jsonResult, setJsonResult] = useState(null); // { success, failed, skipped } | { error }
+  const jsonFileInputRef = useRef(null);
+
+  // Load one or more exported key files (same shape Extract Keys writes) into
+  // the JSON box; entries from all files are merged into one keys array.
+  const handleJsonFiles = async (fileList) => {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    const entries = [];
+    const errors = [];
+    for (const file of files) {
+      const text = await file.text();
+      const parsed = parseExtractedKeys(text);
+      if (!parsed.error) {
+        for (const entry of parsed.entries) {
+          entries.push({ name: entry.name, apiKey: entry.apiKey });
+        }
+        continue;
+      }
+      // Single-key export (Export key button): { provider, authType, name, apiKey }
+      let single = null;
+      try {
+        const raw = JSON.parse(text);
+        const item = Array.isArray(raw) ? raw[0] : raw;
+        const key = typeof item?.apiKey === "string" ? item.apiKey.trim() : typeof item?.api_key === "string" ? item.api_key.trim() : "";
+        if (key) single = { name: typeof item?.name === "string" ? item.name : "", apiKey: key };
+      } catch {
+        single = null;
+      }
+      if (single) {
+        entries.push(single);
+      } else {
+        errors.push(`${file.name}: ${parsed.error}`);
+      }
+    }
+    if (entries.length > 0) {
+      setJsonText(JSON.stringify({ keys: entries }, null, 2));
+      setJsonResult(null);
+    }
+    if (errors.length > 0) setJsonResult({ error: errors.join(" · ") });
+  };
 
   const buildProviderSpecificData = () => {
     if (isOllamaLocal && formData.ollamaHostUrl.trim()) {
@@ -294,11 +334,29 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
         )}
 
         {mode === "json" && (
-          <div className="flex flex-col gap-3">
+          <div
+            className="flex flex-col gap-3"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); handleJsonFiles(e.dataTransfer?.files); }}
+          >
             <p className="text-xs text-text-muted">
-              Paste the JSON produced by another provider's <strong>Extract Keys</strong> button
-              ({"{"}"keys": [{"name", "apiKey"}]{"}"}). Inactive and empty entries are skipped; names are kept, missing names are auto-numbered.
+              Paste the JSON produced by another provider&apos;s <strong>Extract Keys</strong> button
+              ({'{"keys": [{"name", "apiKey"}]}'}), or select one or more key JSON files. Inactive and empty entries are skipped; names are kept, missing names are auto-numbered.
             </p>
+            <div className="flex items-center gap-2">
+              <input
+                ref={jsonFileInputRef}
+                type="file"
+                accept=".json,application/json"
+                multiple
+                className="hidden"
+                onChange={(e) => { handleJsonFiles(e.target.files); e.target.value = ""; }}
+              />
+              <Button size="sm" variant="secondary" icon="folder_open" onClick={() => jsonFileInputRef.current?.click()}>
+                Choose JSON files
+              </Button>
+              <span className="text-xs text-text-muted">or drop files here</span>
+            </div>
             <textarea
               className="w-full font-mono resize-y min-h-[160px]"
               aria-label="Extracted keys JSON"

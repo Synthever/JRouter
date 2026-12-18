@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { getProviderIconSrc, markProviderIconMissing } from "@/shared/utils/providerIcon";
-import { Button, Badge, Input, Modal, CardSkeleton, OAuthModal, KiroOAuthWrapper, CursorAuthModal, ZedAuthModal, XiaomiMimoAuthModal, IFlowCookieModal, GitLabAuthModal, Toggle, Select, EditConnectionModal, NoAuthProxyCard, ConfirmModal } from "@/shared/components";
+import { Button, Badge, Input, Modal, CardSkeleton, OAuthModal, ImportAuthModal, KiroOAuthWrapper, CursorAuthModal, ZedAuthModal, XiaomiMimoAuthModal, IFlowCookieModal, GitLabAuthModal, Toggle, Select, EditConnectionModal, NoAuthProxyCard, ConfirmModal } from "@/shared/components";
 import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS, WEB_COOKIE_PROVIDERS, getProviderAlias, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, AI_PROVIDERS } from "@/shared/constants/providers";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
@@ -29,6 +29,10 @@ import BulkImportGrokCliModal from "./BulkImportGrokCliModal";
 import CustomConfigCard from "./CustomConfigCard";
 import styles from "../providers.module.css";
 import AutoPingScheduleModal from "./AutoPingScheduleModal";
+
+// OAuth providers whose Connect flow is a dedicated modal (no Import auth tab
+// there), so the page exposes Import auth from the Connections panel instead.
+const SPECIAL_OAUTH_MODAL_PROVIDERS = ["kiro", "cursor", "zed", "gitlab", "xiaomi-mimo", "iflow"];
 import { getScheduleSlotLabels } from "@/shared/services/quotaPingSchedule";
 
 const ONE_BY_ONE_DELAY_MS = 1000;
@@ -55,6 +59,7 @@ export default function ProviderDetailPage() {
   const [providerNode, setProviderNode] = useState(null);
   const [proxyPools, setProxyPools] = useState([]);
   const [showOAuthModal, setShowOAuthModal] = useState(false);
+  const [showImportAuthModal, setShowImportAuthModal] = useState(false);
   const [showXiaomiMimoModal, setShowXiaomiMimoModal] = useState(false);
   const [showIFlowCookieModal, setShowIFlowCookieModal] = useState(false);
   const [showAddApiKeyModal, setShowAddApiKeyModal] = useState(false);
@@ -1165,10 +1170,10 @@ export default function ProviderDetailPage() {
     }
   };
 
-  // Claude Code: download one connection's credentials file so a single key can
-  // be moved to another router/instance. The server builds the claudeAiOauth
-  // wrapper from the stored (unredacted) token pair.
-  const handleExportClaudeAuth = async (connection) => {
+  // Download one connection as portable auth JSON (OAuth tokens, or the API
+  // key for key/cookie connections) so a single key can be moved to another
+  // router/instance. The server builds the file from the stored credentials.
+  const handleConnectionExport = async (connection) => {
     try {
       const res = await fetch(
         `/api/providers/${encodeURIComponent(providerId)}/connections/${encodeURIComponent(connection.id)}/auth`
@@ -1179,8 +1184,10 @@ export default function ProviderDetailPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       const label = (connection.name || connection.email || connection.id).replace(/[^a-zA-Z0-9._-]+/g, "-");
+      const authType = connection.authType || (connection.accessToken ? "oauth" : "apikey");
+      const prefix = authType === "oauth" ? "auth" : "key";
       a.href = url;
-      a.download = `claude-auth-${label}.json`;
+      a.download = `${prefix}-${providerId}-${label}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1251,9 +1258,7 @@ export default function ProviderDetailPage() {
                   setShowEditModal(true);
                 }}
                 onDelete={() => handleDelete(conn.id)}
-                onExportAuth={providerId === "claude" && (conn.authType || "apikey") === "oauth"
-                  ? () => handleExportClaudeAuth(conn)
-                  : null}
+                onExportAuth={() => handleConnectionExport(conn)}
                 oneByOneStatus={oneByOneResults[conn.id] || null}
           />
         </div>
@@ -1884,6 +1889,17 @@ export default function ProviderDetailPage() {
                   Delete selected ({selectedConnectionIds.length})
                 </Button>
               )}
+              {isOAuth && SPECIAL_OAUTH_MODAL_PROVIDERS.includes(providerId) && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="upload_file"
+                  onClick={() => setShowImportAuthModal(true)}
+                  className={styles.ctaSm}
+                >
+                  Import auth
+                </Button>
+              )}
               {addConnectionButtons}
             </div>
           </div>
@@ -2128,6 +2144,16 @@ export default function ProviderDetailPage() {
           providerInfo={providerInfo}
           onSuccess={handleOAuthSuccess}
           onClose={() => setShowOAuthModal(false)}
+        />
+      )}
+
+      {isOAuth && SPECIAL_OAUTH_MODAL_PROVIDERS.includes(providerId) && (
+        <ImportAuthModal
+          isOpen={showImportAuthModal}
+          provider={providerId}
+          providerName={providerInfo.name}
+          onSuccess={fetchConnections}
+          onClose={() => setShowImportAuthModal(false)}
         />
       )}
 

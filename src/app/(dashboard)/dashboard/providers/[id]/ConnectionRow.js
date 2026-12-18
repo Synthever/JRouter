@@ -323,11 +323,13 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
             <button
               onClick={onExportAuth}
               className={styles.connButton}
-              aria-label={`Export auth for ${displayName}`}
-              title="Export auth JSON (Claude Code credentials)"
+              aria-label={`Export ${isOAuthConnection ? "auth" : "key"} for ${displayName}`}
+              title={isOAuthConnection
+                ? "Export auth JSON (re-importable on another router)"
+                : "Export API key JSON"}
             >
               <Icon size={16}>download</Icon>
-              <span>Export auth</span>
+              <span>{isOAuthConnection ? "Export auth" : "Export key"}</span>
             </button>
           )}
           <button onClick={onEdit} className={styles.iconButton} aria-label={`Edit ${displayName}`} title={`Edit ${displayName}`}>

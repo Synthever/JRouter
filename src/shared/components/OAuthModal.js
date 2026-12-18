@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import PropTypes from "prop-types";
 import { Modal, Button, Input } from "@/shared/components";
 import SegmentedControl from "@/shared/components/SegmentedControl";
-import { parseClaudeAuthJson } from "@/lib/oauth/claudeAuthImport";
+import AuthJsonImportPanel, { getAuthJsonImportConfig } from "@/shared/components/AuthJsonImportPanel";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 
 // Providers using the dynamic-port local callback proxy.
@@ -33,17 +33,6 @@ const PASTE_TOKEN_PROVIDERS = {
   },
 };
 
-// Providers that can import a pasted auth JSON instead of running OAuth.
-// Claude Code writes its credentials to ~/.claude/.credentials.json.
-const AUTH_JSON_PROVIDERS = {
-  claude: {
-    instructions:
-      "Select one or more ~/.claude/.credentials.json files, or paste the JSON contents. The file holds a claudeAiOauth block with accessToken and refreshToken; on macOS that same block lives in the Keychain item \"Claude Code-credentials\".",
-    placeholder:
-      '{\n  "claudeAiOauth": {\n    "accessToken": "***",\n    "refreshToken": "***",\n    "expiresAt": 1797634335626,\n    "scopes": ["user:inference"]\n  }\n}',
-  },
-};
-
 /**
  * OAuth Modal Component
  * - Localhost: Auto callback via popup message
@@ -60,12 +49,6 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   // trae/windsurf: choose between browser OAuth (proxy) and paste-token (import)
   const [authMode, setAuthMode] = useState("browser"); // "browser" | "paste-token" | "auth-json"
   const [pasteToken, setPasteToken] = useState("");
-  const [authJson, setAuthJson] = useState("");
-  const [authFiles, setAuthFiles] = useState([]); // [{ key, name, text, error }]
-  const [dragActive, setDragActive] = useState(false);
-  const [importingAuth, setImportingAuth] = useState(false);
-  const [importProgress, setImportProgress] = useState(null); // { current, total }
-  const authFileInputRef = useRef(null);
   const [ideStatus, setIdeStatus] = useState(null);
   const popupRef = useRef(null);
   const pollingAbortRef = useRef(false);
@@ -517,13 +500,8 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     setIsDeviceCode(false);
     setDeviceData(null);
     setPolling(false);
-    setAuthMode(AUTH_JSON_PROVIDERS[provider] ? "auth-json" : "browser");
+    setAuthMode(provider === "claude" ? "auth-json" : "browser");
     setPasteToken("");
-    setAuthJson("");
-    setAuthFiles([]);
-    setDragActive(false);
-    setImportingAuth(false);
-    setImportProgress(null);
     setIdeStatus(null);
     pollingAbortRef.current = false;
     flowRef.current = { proxyStarted: false, proxyProvider: null, stopSent: false };
@@ -534,9 +512,9 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         .then((data) => setIdeStatus(data))
         .catch(() => setIdeStatus({ installed: false, path: null }));
     }
-    // Auth-JSON providers choose between OAuth and pasting credentials, so the
-    // browser flow (and its popup) only starts when the user picks it.
-    if (!AUTH_JSON_PROVIDERS[provider]) startOAuthFlowRef.current();
+    // Claude defaults to the Import auth JSON tab, so its browser flow (and
+    // its popup) only starts when the user picks that tab.
+    if (provider !== "claude") startOAuthFlowRef.current();
   }, [isOpen, provider]);
 
   // Cleanup when the modal closes: abort polling and stop the proxy THIS
@@ -771,119 +749,6 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     }
   };
 
-  const openAuthFilePicker = () => authFileInputRef.current?.click();
-
-  // Parse each chosen file immediately so bad files are flagged before Import.
-  const readAuthFiles = async (fileList) => {
-    const files = Array.from(fileList || []);
-    if (files.length === 0) return;
-    setError(null);
-    const entries = await Promise.all(
-      files.map(async (file) => {
-        const key = `${file.name}-${file.size}-${Math.random().toString(36).slice(2, 8)}`;
-        try {
-          const text = await file.text();
-          parseClaudeAuthJson(text);
-          return { key, name: file.name, text, error: null };
-        } catch (err) {
-          return { key, name: file.name, text: "", error: err.message || "Invalid auth JSON" };
-        }
-      })
-    );
-    setAuthFiles((prev) => {
-      const merged = [...prev];
-      for (const entry of entries) {
-        const exists = merged.some(
-          (f) => f.name === entry.name && f.text === entry.text && f.error === entry.error
-        );
-        if (!exists) merged.push(entry);
-      }
-      return merged;
-    });
-    setAuthJson("");
-  };
-
-  const handleAuthFileInputChange = (event) => {
-    readAuthFiles(event.target.files);
-    event.target.value = "";
-  };
-
-  const handleAuthFileDrop = (event) => {
-    event.preventDefault();
-    setDragActive(false);
-    readAuthFiles(event.dataTransfer?.files);
-  };
-
-  const removeAuthFile = (key) => {
-    setAuthFiles((prev) => prev.filter((file) => file.key !== key));
-    setError(null);
-  };
-
-  const handleImportAuthJson = async () => {
-    setError(null);
-    const validFiles = authFiles.filter((file) => !file.error);
-    let sources;
-    if (authFiles.length > 0) {
-      if (validFiles.length === 0) {
-        setError("No valid auth file selected");
-        return;
-      }
-      sources = validFiles.map((file) => {
-        const base = file.name.replace(/\.json$/i, "").trim();
-        return { label: file.name, name: base && !base.startsWith(".") ? base : "Claude Code", json: file.text };
-      });
-    } else {
-      const text = authJson.trim();
-      if (!text) return;
-      try {
-        parseClaudeAuthJson(text);
-      } catch (err) {
-        setError(err.message);
-        return;
-      }
-      sources = [{ label: "Pasted JSON", json: text }];
-    }
-
-    setImportingAuth(true);
-    const failures = [];
-    const failedLabels = new Set();
-    let imported = 0;
-    try {
-      for (let i = 0; i < sources.length; i += 1) {
-        const source = sources[i];
-        setImportProgress(sources.length > 1 ? { current: i + 1, total: sources.length } : null);
-        try {
-          const res = await fetch(`/api/oauth/${provider}/import-auth`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ json: source.json, ...(source.name ? { name: source.name } : {}) }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error || "Import failed");
-          imported += 1;
-        } catch (err) {
-          failures.push(`${source.label}: ${err.message}`);
-          failedLabels.add(source.label);
-        }
-      }
-
-      if (imported > 0) {
-        // Keep only the files that failed, so a retry imports just those.
-        setAuthFiles((prev) => prev.filter((file) => failedLabels.has(file.name)));
-        if (failedLabels.size === 0) setAuthJson("");
-        onSuccessRef.current?.();
-      }
-      if (failures.length > 0) {
-        setError(failures.join(" · "));
-      } else {
-        setStep("success");
-      }
-    } finally {
-      setImportingAuth(false);
-      setImportProgress(null);
-    }
-  };
-
   // Clear session on modal close + cleanup proxy (idempotent: the owned
   // proxy is stopped at most once across effect-close, button-close, and
   // Escape/backdrop-close — all funnel through here or the close effect).
@@ -903,11 +768,15 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       ? `${placeholderUrl.replace("code=...", "token=...")} or copied token`
       : placeholderUrl;
 
+  // Trae/Windsurf keep their browser/paste-token tabs; every other OAuth
+  // provider served by this modal can import exported auth JSON.
+  const supportsAuthJsonImport = !PROXY_OAUTH_PROVIDERS.has(provider);
+
   return (
     <Modal isOpen={isOpen} title={modalTitle} onClose={handleClose} size="lg">
       <div className="flex flex-col gap-4">
-        {/* Auth-JSON providers (claude): pick OAuth or import credentials (files or paste) */}
-        {AUTH_JSON_PROVIDERS[provider] && (step === "waiting" || step === "input") && (
+        {/* OAuth providers: pick browser sign-in or import exported auth JSON */}
+        {supportsAuthJsonImport && (step === "waiting" || step === "input") && (
           <div className="flex flex-col gap-4">
             <SegmentedControl
               aria-label="Connection method"
@@ -927,111 +796,15 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
             />
 
             {authMode === "auth-json" && (
-              <div className="flex flex-col gap-3">
-                <p className="text-sm text-text-muted">{AUTH_JSON_PROVIDERS[provider].instructions}</p>
-
-                <input
-                  ref={authFileInputRef}
-                  type="file"
-                  accept=".json,application/json"
-                  multiple
-                  className="hidden"
-                  onChange={handleAuthFileInputChange}
-                />
-
-                {authFiles.length === 0 ? (
-                  <>
-                    <div
-                      onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
-                      onDragLeave={() => setDragActive(false)}
-                      onDrop={handleAuthFileDrop}
-                      className={`flex flex-col items-center gap-2 rounded-xl border border-dashed px-4 py-5 text-center transition-colors ${dragActive ? "border-primary bg-primary/10" : "border-border bg-sidebar/40"}`}
-                    >
-                      <Icon className="text-2xl text-text-muted">upload_file</Icon>
-                      <p className="text-sm text-text-muted">Drop credentials files here (one or more)</p>
-                      <Button type="button" size="sm" variant="secondary" icon="folder_open" onClick={openAuthFilePicker}>
-                        Choose files
-                      </Button>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <div className="flex-1 h-px bg-border" />
-                      <span className="text-xs text-text-muted uppercase tracking-wider">or paste JSON</span>
-                      <div className="flex-1 h-px bg-border" />
-                    </div>
-
-                    <textarea
-                      value={authJson}
-                      onChange={(e) => setAuthJson(e.target.value)}
-                      placeholder={AUTH_JSON_PROVIDERS[provider].placeholder}
-                      spellCheck={false}
-                      aria-label="Claude Code auth JSON"
-                      className="h-36 w-full shrink-0 resize-y rounded-lg border border-border bg-transparent p-3 font-mono text-xs focus:border-primary focus:outline-none"
-                    />
-                  </>
-                ) : (
-                  <div className="flex flex-col gap-2">
-                    {authFiles.map((file) => (
-                      <div
-                        key={file.key}
-                        className="flex items-start gap-2 rounded-lg border border-border bg-sidebar/40 px-3 py-2"
-                      >
-                        <Icon size={16} className={`mt-0.5 ${file.error ? "text-red-600" : "text-green-600"}`}>
-                          {file.error ? "error" : "check_circle"}
-                        </Icon>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-mono text-xs">{file.name}</p>
-                          {file.error && <p className="text-xs text-red-600">{file.error}</p>}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => removeAuthFile(file.key)}
-                          aria-label={`Remove ${file.name}`}
-                          className="text-text-muted transition-colors hover:text-text"
-                        >
-                          <Icon size={16}>close</Icon>
-                        </button>
-                      </div>
-                    ))}
-                    <div className="flex gap-2">
-                      <Button type="button" size="sm" variant="secondary" icon="add" onClick={openAuthFilePicker}>
-                        Add more files
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => { setAuthFiles([]); setError(null); }}
-                      >
-                        Clear
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
-
-                <div className="flex gap-2">
-                  <Button
-                    onClick={handleImportAuthJson}
-                    fullWidth
-                    disabled={
-                      importingAuth
-                      || (authFiles.length === 0 && !authJson.trim())
-                      || (authFiles.length > 0 && authFiles.every((file) => !!file.error))
-                    }
-                  >
-                    {importingAuth
-                      ? importProgress
-                        ? `Importing ${importProgress.current}/${importProgress.total}…`
-                        : "Importing…"
-                      : authFiles.filter((file) => !file.error).length > 1
-                        ? `Import ${authFiles.filter((file) => !file.error).length} files`
-                        : "Import"}
-                  </Button>
-                  <Button onClick={handleClose} variant="ghost" fullWidth>Cancel</Button>
-                </div>
-              </div>
+              <AuthJsonImportPanel
+                provider={provider}
+                config={getAuthJsonImportConfig(provider, providerInfo.name)}
+                onCancel={handleClose}
+                onResult={({ imported, failed }) => {
+                  if (imported > 0) onSuccessRef.current?.();
+                  if (imported > 0 && failed === 0) setStep("success");
+                }}
+              />
             )}
           </div>
         )}
@@ -1113,7 +886,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         )}
 
         {/* Waiting + Manual Input combined (non-device-code, non-proxy) */}
-        {(step === "waiting" || step === "input") && !isDeviceCode && !PROXY_OAUTH_PROVIDERS.has(provider) && (!AUTH_JSON_PROVIDERS[provider] || authMode === "browser") && (
+        {(step === "waiting" || step === "input") && !isDeviceCode && !PROXY_OAUTH_PROVIDERS.has(provider) && authMode === "browser" && (
           <>
             {/* Option A: Auto via popup */}
             <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-lg bg-sidebar/50">
@@ -1263,7 +1036,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
             <p className="text-sm text-red-600 mb-4">{error}</p>
             <div className="flex gap-2">
               <Button
-                onClick={AUTH_JSON_PROVIDERS[provider] && authMode === "auth-json"
+                onClick={authMode === "auth-json"
                   ? () => { setError(null); setStep("waiting"); }
                   : startOAuthFlow}
                 variant="secondary"
