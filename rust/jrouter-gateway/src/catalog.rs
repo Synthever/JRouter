@@ -144,6 +144,7 @@ fn model_type_to_kind(raw: &str) -> &'static str {
         "stt" => "stt",
         "imageToText" => "imageToText",
         "video" => "video",
+        "systemone" => "systemone",
         _ => LLM_KIND,
     }
 }
@@ -559,9 +560,14 @@ pub fn build_models_list(
             .or_else(|| meta.and_then(|m| m.alias.clone()))
             .unwrap_or_else(|| static_alias.clone());
 
+        // `providerModels` is keyed by the registry alias (`PROVIDER_ID_TO_ALIAS`),
+        // which for several providers (deepseek, opencode-go, ...) is the provider
+        // id while the dashboard alias differs. Fall back to the id so the list
+        // matches the Node route, which looks up the registry alias directly.
         let provider_models = catalog()
             .provider_models
             .get(&static_alias)
+            .or_else(|| catalog().provider_models.get(provider_id))
             .map(Vec::as_slice)
             .unwrap_or(&[]);
         let enabled_models: Option<Vec<String>> = conn
@@ -796,5 +802,43 @@ mod tests {
     fn noauth_static_connection_is_inert() {
         assert!(NOAUTH_CONNECTION.is_active);
         assert!(NOAUTH_CONNECTION.data.is_null());
+    }
+
+    fn llm_ids_for(connections: Vec<Connection>) -> Vec<String> {
+        use std::path::Path;
+        let caps = CapsSources::new(Path::new("/nonexistent-jrouter-gateway-test"));
+        let snapshot = Snapshot {
+            connections,
+            ..Default::default()
+        };
+        build_models_list(&snapshot, &caps, &[LLM_KIND])
+            .expect("no live resolver")
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_str).map(str::to_string))
+            .collect()
+    }
+
+    #[test]
+    fn static_models_resolve_when_dashboard_alias_differs_from_the_registry_key() {
+        // deepseek: registry alias/key is the provider id, dashboard alias is `ds`.
+        assert_eq!(provider_alias("deepseek"), "ds");
+        assert!(!catalog().provider_models.contains_key("ds"));
+        assert!(catalog().provider_models.contains_key("deepseek"));
+
+        let ids = llm_ids_for(vec![Connection {
+            provider: "deepseek".to_string(),
+            priority: Some(1),
+            is_active: true,
+            data: json!({}),
+        }]);
+        assert!(ids.iter().any(|id| id == "ds/deepseek-chat"), "{ids:?}");
+        assert!(ids.iter().any(|id| id == "ds/deepseek-reasoner"), "{ids:?}");
+    }
+
+    #[test]
+    fn systemone_models_stay_out_of_the_llm_list() {
+        assert_eq!(model_type_to_kind("systemone"), "systemone");
+        let ids = llm_ids_for(Vec::new());
+        assert!(!ids.iter().any(|id| id == "oc/jev-1.13-free"), "{ids:?}");
     }
 }
