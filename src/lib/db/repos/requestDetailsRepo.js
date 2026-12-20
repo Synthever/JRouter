@@ -10,32 +10,32 @@ const CONFIG_CACHE_TTL_MS = 5000;
 let cachedConfig = null;
 let cachedConfigTs = 0;
 
+// Recording switch precedence: an explicit UI toggle (stored in raw settings)
+// wins over env, so the profile switch works even when .env pins
+// ENABLE_REQUEST_LOGS=false. Env is only a default for installs where the
+// toggle was never touched — without this, Details stays empty forever while
+// the dashboard (usageHistory) keeps showing requests.
+async function resolveEnabled() {
+  try {
+    const { exportSettings } = await import("./settingsRepo.js");
+    const raw = await exportSettings();
+    if (typeof raw?.enableObservability === "boolean") return raw.enableObservability;
+  } catch {}
+
+  const envRequestLogs = process.env.ENABLE_REQUEST_LOGS;
+  if (envRequestLogs !== undefined) return envRequestLogs.toLowerCase() === "true";
+
+  return process.env.OBSERVABILITY_ENABLED !== "false";
+}
+
 async function getObservabilityConfig() {
   if (cachedConfig && (Date.now() - cachedConfigTs) < CONFIG_CACHE_TTL_MS) return cachedConfig;
   try {
     const { getSettings } = await import("./settingsRepo.js");
     const settings = await getSettings();
-    const envRequestLogs = process.env.ENABLE_REQUEST_LOGS;
-    if (envRequestLogs !== undefined) {
-      const enabled = envRequestLogs.toLowerCase() === "true";
-      cachedConfig = {
-        enabled,
-        maxRecords: settings.observabilityMaxRecords || parseInt(process.env.OBSERVABILITY_MAX_RECORDS || String(DEFAULT_MAX_RECORDS), 10),
-        batchSize: settings.observabilityBatchSize || parseInt(process.env.OBSERVABILITY_BATCH_SIZE || String(DEFAULT_BATCH_SIZE), 10),
-        flushIntervalMs: settings.observabilityFlushIntervalMs || parseInt(process.env.OBSERVABILITY_FLUSH_INTERVAL_MS || String(DEFAULT_FLUSH_INTERVAL_MS), 10),
-        maxJsonSize: (settings.observabilityMaxJsonSize || parseInt(process.env.OBSERVABILITY_MAX_JSON_SIZE || "5", 10)) * 1024,
-      };
-      cachedConfigTs = Date.now();
-      return cachedConfig;
-    }
-    const envFallback = process.env.OBSERVABILITY_ENABLED !== "false";
-    const uiFlag = typeof settings.enableObservability === "boolean";
-    const enabled = uiFlag
-      ? settings.enableObservability
-      : envFallback;
 
     cachedConfig = {
-      enabled,
+      enabled: await resolveEnabled(),
       maxRecords: settings.observabilityMaxRecords || parseInt(process.env.OBSERVABILITY_MAX_RECORDS || String(DEFAULT_MAX_RECORDS), 10),
       batchSize: settings.observabilityBatchSize || parseInt(process.env.OBSERVABILITY_BATCH_SIZE || String(DEFAULT_BATCH_SIZE), 10),
       flushIntervalMs: settings.observabilityFlushIntervalMs || parseInt(process.env.OBSERVABILITY_FLUSH_INTERVAL_MS || String(DEFAULT_FLUSH_INTERVAL_MS), 10),
@@ -68,7 +68,10 @@ function sanitizeHeaders(headers) {
   return sanitized;
 }
 
-export const __test__ = { sanitizeHeaders };
+export const __test__ = {
+  sanitizeHeaders,
+  resetObservabilityConfigCache: () => { cachedConfig = null; cachedConfigTs = 0; },
+};
 
 function generateDetailId(model) {
   const timestamp = new Date().toISOString();
