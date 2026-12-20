@@ -44,6 +44,13 @@ function quotaLabel(key) {
   return "Unlimited quota";
 }
 
+// Share of the period quota already spent, or null when the key has no quota.
+function quotaUsagePercent(key) {
+  if (key.maxTokensQuota > 0) return Math.min(100, Math.round((Number(key.quotaTokens || 0) / Number(key.maxTokensQuota)) * 100));
+  if (key.maxCostUsd > 0) return Math.min(100, Math.round((Number(key.quotaCost || 0) / Number(key.maxCostUsd)) * 100));
+  return null;
+}
+
 const AVATAR_TONES = ["var(--brand-lavender)", "var(--brand-peach)", "var(--brand-ochre)", "var(--brand-mint)"];
 
 const KEY_STATUS_FILTERS = [
@@ -1258,6 +1265,7 @@ export default function APIPageClient({ machineId }) {
                 const keyState = key.isActive === false ? "Paused" : key.isExpired ? "Expired" : "Active";
                 const stateTone = key.isActive === false ? "" : key.isExpired ? styles.badgeError : styles.badgeOn;
                 const restricted = (key.allowedModels?.length || 0) + (key.blockedModels?.length || 0) > 0;
+                const quotaPct = quotaUsagePercent(key);
                 return (
                   <li
                     key={key.id}
@@ -1298,7 +1306,14 @@ export default function APIPageClient({ machineId }) {
                       <div className={styles.keyMeta}>
                         <span>Created {formatDate(key.createdAt)}</span>
                         <span>{key.lastUsedAt ? `Last used ${formatDate(key.lastUsedAt)}` : "Never used"}</span>
-                        <span>{quotaLabel(key)}</span>
+                        <span className={styles.qwrap}>
+                          {quotaLabel(key)}
+                          {quotaPct != null && (
+                            <span className={styles.qbar} aria-hidden="true">
+                              <i style={{ width: `${quotaPct}%` }} />
+                            </span>
+                          )}
+                        </span>
                         {key.rateLimitRpm != null && <span>{key.rateLimitRpm} RPM</span>}
                       </div>
                     </div>
@@ -1349,7 +1364,7 @@ export default function APIPageClient({ machineId }) {
         </section>
       </div>
 
-      {configureKeyId && <ConfigureApiKeyDialog key={configureKeyId} keyId={configureKeyId} onClose={() => setConfigureKeyId(null)} onSaved={(updated) => setKeys((previous) => previous.map((key) => key.id === updated.id ? updated : key))} />}
+      {configureKeyId && <ConfigureApiKeyDialog key={configureKeyId} keyId={configureKeyId} avatarTone={AVATAR_TONES[Math.max(0, matchingKeys.findIndex((key) => key.id === configureKeyId)) % AVATAR_TONES.length]} onClose={() => setConfigureKeyId(null)} onSaved={(updated) => setKeys((previous) => previous.map((key) => key.id === updated.id ? updated : key))} />}
 
       {/* Add Key Modal */}
       <Modal

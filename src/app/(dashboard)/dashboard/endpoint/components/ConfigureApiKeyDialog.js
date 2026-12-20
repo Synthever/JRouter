@@ -21,13 +21,14 @@ function toForm(key) {
 }
 const scrollBehavior = () => (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 
-export default function ConfigureApiKeyDialog({ keyId, onClose, onSaved }) {
+export default function ConfigureApiKeyDialog({ keyId, avatarTone = "var(--brand-lavender)", onClose, onSaved }) {
   const [form, setForm] = useState(null);
   const [keyInfo, setKeyInfo] = useState(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [activeProviders, setActiveProviders] = useState([]);
   const [modelAliases, setModelAliases] = useState({});
+  const [activeSection, setActiveSection] = useState(CONFIGURE_SECTIONS[0].id);
   const bodyRef = useRef(null);
 
   useEffect(() => {
@@ -51,10 +52,23 @@ export default function ConfigureApiKeyDialog({ keyId, onClose, onSaved }) {
 
   const close = useCallback(() => { if (!saving) onClose(); }, [saving, onClose]);
   function change(field, value) { setForm((previous) => ({ ...previous, [field]: value })); }
+  // The active tab follows the scroll position: the last section whose top has
+  // reached the reading line (80px below the scroll container's top).
+  function syncActiveSection() {
+    const body = bodyRef.current;
+    if (!body) return;
+    let current = CONFIGURE_SECTIONS[0].id;
+    for (const section of CONFIGURE_SECTIONS) {
+      const target = body.querySelector(`#${section.id}`);
+      if (target && target.offsetTop - body.scrollTop <= 80) current = section.id;
+    }
+    setActiveSection(current);
+  }
   function jumpTo(id) {
     const body = bodyRef.current;
     const target = body?.querySelector(`#${id}`);
     if (!body || !target) return;
+    setActiveSection(id);
     body.scrollTo({ top: Math.max(target.offsetTop - 4, 0), behavior: scrollBehavior() });
   }
   async function save(event) {
@@ -82,36 +96,71 @@ export default function ConfigureApiKeyDialog({ keyId, onClose, onSaved }) {
     } finally { setSaving(false); }
   }
 
+  const keyState = keyInfo?.isActive === false ? "Paused" : keyInfo?.isExpired ? "Expired" : "Active";
+  const stateTone = keyInfo?.isActive === false ? "" : keyInfo?.isExpired ? styles.badgeError : styles.badgeOn;
+
   return (
     <Modal bare isOpen onClose={close} title="Configure API key" trapFocus closeOnOverlay={!saving} className={styles.configureDialog}>
       <form id="api-key-settings" onSubmit={save} noValidate className="flex min-h-0 flex-1 flex-col">
         <div className={styles.configureHeader}>
-          <h2 className={styles.configureTitle}>Configure API key</h2>
+          <span className={styles.configureAvatar} style={{ background: avatarTone }} aria-hidden="true">
+            {(keyInfo?.name || "?").charAt(0).toUpperCase()}
+          </span>
+          <div className={styles.configureTitleBox}>
+            <h2 className={styles.configureTitle}>Configure API key</h2>
+            <div className={styles.configureSub}>
+              {keyInfo?.name && <b>{keyInfo.name}</b>}
+              {keyInfo?.keyPrefix && (
+                <code className={`${styles.keyValue} font-mono`} data-i18n-skip>{keyInfo.keyPrefix}</code>
+              )}
+              {keyInfo && (
+                <span className={`${styles.badge} ${stateTone}`}>
+                  <i className={styles.dot} aria-hidden="true" />
+                  {keyState}
+                </span>
+              )}
+              {keyInfo && (
+                <span className={`${styles.badge} ${keyInfo.role === "owner" ? styles.badgeLav : ""}`}>
+                  {keyInfo.role === "owner" ? "Owner" : "User"}
+                </span>
+              )}
+            </div>
+          </div>
           <button type="button" onClick={close} className={styles.configureClose} aria-label="Close" disabled={saving}>
             <Icon className="text-[18px]">close</Icon>
           </button>
         </div>
 
-        <nav className={styles.configureNav} aria-label="Sections">
-          {CONFIGURE_SECTIONS.map((section) => (
-            <button key={section.id} type="button" className={styles.configureTab} onClick={() => jumpTo(section.id)}>{section.label}</button>
-          ))}
-        </nav>
+        <div className={styles.configureLayout}>
+          <nav className={styles.configureNav} aria-label="Sections">
+            {CONFIGURE_SECTIONS.map((section) => (
+              <button
+                key={section.id}
+                type="button"
+                className={`${styles.configureTab} ${activeSection === section.id ? styles.configureTabOn : ""}`}
+                aria-current={activeSection === section.id ? "true" : undefined}
+                onClick={() => jumpTo(section.id)}
+              >
+                {section.label}
+              </button>
+            ))}
+          </nav>
 
-        <div className={styles.configureBody} ref={bodyRef}>
-          {!form ? (
-            <p className={styles.configureStatus} role="status">{error ? "This key could not be loaded. Close this dialog and try Configure again." : "Loading key settings…"}</p>
-          ) : (
-            <fieldset disabled={saving} className="min-w-0 border-0 p-0">
-              <GeneralSection form={form} onChange={change} keyInfo={keyInfo} />
-              <QuotaSettings form={form} onChange={change} />
-              <RequestSettings form={form} onChange={change} />
-              <RateLimitSettings form={form} onChange={change} />
-              <KeyRoleSection value={form.role} onChange={(value) => change("role", value)} />
-              <ModelRestrictions form={form} onChange={change} activeProviders={activeProviders} modelAliases={modelAliases} />
-              <EndpointPermissions values={form.allowedEndpoints} onChange={(values) => change("allowedEndpoints", values)} />
-            </fieldset>
-          )}
+          <div className={styles.configureBody} ref={bodyRef} onScroll={syncActiveSection}>
+            {!form ? (
+              <p className={styles.configureStatus} role="status">{error ? "This key could not be loaded. Close this dialog and try Configure again." : "Loading key settings…"}</p>
+            ) : (
+              <fieldset disabled={saving} className="min-w-0 border-0 p-0">
+                <GeneralSection form={form} onChange={change} keyInfo={keyInfo} />
+                <QuotaSettings form={form} onChange={change} />
+                <RequestSettings form={form} onChange={change} />
+                <RateLimitSettings form={form} onChange={change} />
+                <KeyRoleSection value={form.role} onChange={(value) => change("role", value)} />
+                <ModelRestrictions form={form} onChange={change} activeProviders={activeProviders} modelAliases={modelAliases} />
+                <EndpointPermissions values={form.allowedEndpoints} onChange={(values) => change("allowedEndpoints", values)} />
+              </fieldset>
+            )}
+          </div>
         </div>
 
         <div className={styles.configureFooter}>

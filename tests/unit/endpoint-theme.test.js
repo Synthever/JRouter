@@ -74,11 +74,39 @@ describe("endpoint dashboard surface", () => {
 
   it("matches the reference scale and two-column layout in CSS", () => {
     const css = pageCss();
-    expect(css).toMatch(/\.title\s*\{[^}]*font-size: clamp\(28px, 3\.4vw, 40px\);/s);
+    expect(css).toMatch(/\.title\s*\{[^}]*font-size: clamp\(26px, 3vw, 34px\);/s);
+    expect(css).toMatch(/\.sub\s*\{[^}]*color: var\(--text-3\);[^}]*font-size: 13px;/s);
     expect(css).toMatch(/\.layout\s*\{[^}]*grid-template-columns: 400px minmax\(0, 1fr\);[^}]*grid-template-areas: "endpoint keys";/s);
-    expect(css).toMatch(/\.panel\s*\{[^}]*padding: 28px;[^}]*border-radius: 24px;/s);
+    expect(css).toMatch(/\.panel\s*\{[^}]*padding: 22px;[^}]*border-radius: 16px;/s);
     expect(css).toMatch(/\.endpointRail\s*\{[^}]*position: sticky;[^}]*top: -16px;/s);
     expect(css).not.toMatch(/backdrop-filter|#131315|linear-gradient/);
+  });
+
+  it("uses the redesigned pill surface language", () => {
+    const css = pageCss();
+    expect(css).toMatch(/\.page \.cta\s*\{[^}]*height: 40px;[^}]*border-radius: 999px;/s);
+    expect(css).toMatch(/\.page \.ctaSm\s*\{[^}]*height: 32px;[^}]*border-radius: 999px;/s);
+    expect(css).toMatch(/\.filter\s*\{[^}]*height: 38px;[^}]*border-radius: 999px;[^}]*background: var\(--surface-card\);/s);
+    expect(css).toMatch(/\.filterPill\s*\{[^}]*min-height: 30px;[^}]*font-size: 12px;/s);
+    expect(css).toMatch(/\.filterPill\[aria-pressed="true"\]\s*\{[^}]*background: var\(--text\);[^}]*color: var\(--bg\);[^}]*font-weight: 600;/s);
+    expect(css).toMatch(/\.requireRow\s*\{[^}]*padding: 14px 16px;[^}]*border-radius: 12px;[^}]*background: var\(--bg\);/s);
+    expect(css).toMatch(/\.badge\s*\{[^}]*height: 22px;[^}]*font-size: 11px;/s);
+    expect(css).toMatch(/:global\(\.dark\) \.badgeOn\s*\{[^}]*background: #1b2d21;[^}]*color: #4abc49;/s);
+    expect(css).toMatch(/\.keyValue\s*\{[^}]*border-radius: 999px;[^}]*padding: 2px 10px;[^}]*font-size: 12px;/s);
+    expect(css).toMatch(/\.codeBlock\s*\{[^}]*border-radius: 12px;/s);
+    expect(css).toMatch(/\.tile\s*\{[^}]*border-radius: 12px;/s);
+  });
+
+  it("draws a quota progress bar beside the quota label", () => {
+    const source = pageSource();
+    const css = pageCss();
+    expect(source).toContain("function quotaUsagePercent(key)");
+    expect(source).toContain("const quotaPct = quotaUsagePercent(key);");
+    expect(source).toContain("styles.qwrap");
+    expect(source).toContain("styles.qbar");
+    expect(css).toMatch(/\.qwrap\s*\{[^}]*display: inline-flex;/s);
+    expect(css).toMatch(/\.qbar\s*\{[^}]*width: 56px;[^}]*height: 4px;/s);
+    expect(css).toMatch(/\.qbar i\s*\{[^}]*background: var\(--pos\);/s);
   });
 
   it("stacks the keys column under the endpoint rail when the surface narrows", () => {
@@ -101,10 +129,10 @@ describe("endpoint dashboard surface", () => {
   it("keeps key rows on a fixed identity grid with mobile touch targets", () => {
     const css = pageCss();
     expect(css).toMatch(/\.keyRow\s*\{[^}]*grid-template-columns: 44px minmax\(0, 1fr\) auto;/s);
-    expect(css).toMatch(/\.keyRow\s*\{[^}]*padding: 20px 0;/s);
+    expect(css).toMatch(/\.keyRow\s*\{[^}]*padding: 16px 0;/s);
     const mobile = css.slice(css.indexOf("@container (max-width: 640px)"));
-    expect(mobile).toMatch(/\.keyRow\s*\{[^}]*grid-template-columns: 44px minmax\(0, 1fr\);/s);
-    expect(mobile).toMatch(/\.keyActions\s*\{[^}]*grid-column: 1 \/ -1;/s);
+    expect(mobile).toMatch(/\.keyRow\s*\{[^}]*grid-template-columns: 36px minmax\(0, 1fr\);[^}]*grid-template-areas:\s*"avatar body"\s*"actions actions";/s);
+    expect(mobile).toMatch(/\.keyActions\s*\{[^}]*justify-content: space-between;/s);
     expect(mobile).toMatch(/min-height: 44px;/);
     expect(mobile).toMatch(/\.filter\s*\{[^}]*width: 100%;/s);
   });
@@ -117,8 +145,55 @@ describe("endpoint dashboard surface", () => {
     expect(row).toContain("<output");
     expect(row).toContain("styles.endpointValue");
     expect(css).toMatch(/\.endpointValue\s*\{[^}]*color: var\(--text\);[^}]*white-space: nowrap;[^}]*overflow-x: auto;/s);
-    expect(css).toMatch(/\.urlBox\s*\{[^}]*border-radius: 12px;[^}]*background: var\(--surface-2\);/s);
+    expect(css).toMatch(/\.urlBox\s*\{[^}]*border: 1px solid var\(--line\);[^}]*border-radius: 12px;[^}]*background: var\(--bg\);/s);
     expect(css).toMatch(/\.keyValue\s*\{[^}]*overflow-wrap: anywhere;/s);
+  });
+
+  it("gives the configure dialog an identity header, left jump nav and section cards", () => {
+    const dialog = read(`${endpointPath}/components/ConfigureApiKeyDialog.js`);
+    const css = pageCss();
+    expect(dialog).toContain("styles.configureLayout");
+    expect(dialog).toContain("styles.configureAvatar");
+    expect(dialog).toContain("styles.configureTitleBox");
+    expect(dialog).toContain("styles.configureSub");
+    expect(dialog).toContain("styles.configureTabOn");
+    expect(dialog).toContain("aria-current={activeSection === section.id ? \"true\" : undefined}");
+    expect(dialog).toContain("function syncActiveSection()");
+    expect(dialog).toContain("styles.configureError");
+    expect(dialog).toContain("avatarTone");
+    expect(css).toMatch(/\.configureDialog\s*\{[^}]*max-width: 980px;[^}]*border-radius: 20px;/s);
+    expect(css).toMatch(/\.configureHeader\s*\{[^}]*align-items: center;[^}]*border-bottom: 1px solid var\(--line\);/s);
+    expect(css).toMatch(/\.configureAvatar\s*\{[^}]*width: 48px;[^}]*height: 48px;/s);
+    expect(css).toMatch(/\.configureLayout\s*\{[^}]*display: flex;[^}]*min-height: 0;/s);
+    expect(css).toMatch(/\.configureNav\s*\{[^}]*flex-direction: column;[^}]*width: 200px;/s);
+    expect(css).toMatch(/\.configureTabOn\s*\{[^}]*background: var\(--text\);[^}]*color: var\(--bg\);/s);
+    expect(css).toMatch(/\.dialogSection\s*\{[^}]*padding: 20px;[^}]*border: 1px solid var\(--line\);[^}]*border-radius: 16px;[^}]*background: var\(--surface-card\);/s);
+    expect(css).toMatch(/\.primaryButton,\s*\.ghostButton\s*\{[^}]*height: 40px;[^}]*border-radius: 999px;/s);
+  });
+
+  it("renders section tiles, KPI cards, cycle pills and endpoint switch rows", () => {
+    const sections = read(`${endpointPath}/components/ApiKeySettingsSections.js`);
+    const css = pageCss();
+    expect(sections).toContain("export const SECTION_META");
+    for (const id of ["general", "quota", "requests", "limits", "role", "models", "endpoints"]) {
+      expect(sections).toMatch(new RegExp(`${id}: \\{ icon: "[a-z_]+", tone: "var\\(--brand-[a-z]+\\)" \\}`));
+    }
+    expect(sections).toContain("styles.sectionHead");
+    expect(sections).toContain("styles.sectionTile");
+    expect(sections).toContain("styles.mini");
+    expect(sections).toContain("styles.miniCardPlain");
+    expect(sections).toContain("function compactNumber(value)");
+    expect(sections).toContain("QUOTA_CYCLES.map((cycle)");
+    expect(sections).not.toContain("styles.usageLine");
+    expect(sections).toContain("styles.epList");
+    expect(sections).toContain("styles.epRow");
+    expect(sections).toContain("<Toggle");
+    expect(css).toMatch(/\.sectionHead\s*\{[^}]*display: flex;[^}]*gap: 14px;/s);
+    expect(css).toMatch(/\.sectionTile\s*\{[^}]*width: 40px;[^}]*height: 40px;[^}]*border-radius: 12px;/s);
+    expect(css).toMatch(/\.mini\s*\{[^}]*grid-template-columns: repeat\(3, 1fr\);[^}]*gap: 10px;[^}]*margin-top: 18px;/s);
+    expect(css).toMatch(/\.miniCard b\s*\{[^}]*font-size: 28px;/s);
+    expect(css).toMatch(/\.epRow\s*\{[^}]*display: flex;[^}]*align-items: center;[^}]*justify-content: space-between;/s);
+    expect(css).toMatch(/@media \(max-width: 760px\)[\s\S]*\.configureLayout\s*\{[^}]*flex-direction: column;/);
   });
 
   it("keeps primary actions and switches neutral in both themes", () => {

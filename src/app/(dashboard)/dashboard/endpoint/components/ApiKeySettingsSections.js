@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Icon from "@/shared/components/Icon";
 import ModelPickerList from "@/shared/components/ModelPickerList";
+import { Toggle } from "@/shared/components";
 import { useModelCatalog } from "@/shared/hooks/useModelCatalog";
 import { API_KEY_ENDPOINTS, QUOTA_CYCLES } from "@/shared/constants/apiKeyPolicy.js";
 import styles from "../endpoint.module.css";
@@ -19,24 +20,73 @@ export const CONFIGURE_SECTIONS = [
   { id: "endpoints", label: "Endpoints" },
 ];
 
+// Icon tile for each section card, keyed by section id.
+export const SECTION_META = {
+  general: { icon: "vpn_key", tone: "var(--brand-lavender)" },
+  quota: { icon: "settings", tone: "var(--brand-peach)" },
+  requests: { icon: "monitoring", tone: "var(--brand-ochre)" },
+  limits: { icon: "lock", tone: "var(--brand-mint)" },
+  role: { icon: "shield", tone: "var(--brand-pink)" },
+  models: { icon: "layers", tone: "var(--brand-lavender)" },
+  endpoints: { icon: "api", tone: "var(--brand-peach)" },
+};
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function shortDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return `${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}`;
+}
+
+function compactNumber(value) {
+  const n = Number(value || 0);
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}B`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  return n.toLocaleString("en-US");
+}
+
+function costLabel(value) {
+  const n = Number(value || 0);
+  const options = n >= 1000 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  return `$${n.toLocaleString("en-US", options)}`;
+}
+
 export function SettingsSection({ id, title, hint, children }) {
+  const meta = SECTION_META[id] || {};
   return (
     <section id={id} className={styles.dialogSection}>
-      <h3 className={styles.sectionTitle}>{title}</h3>
-      {hint && <p className={styles.sectionHint}>{hint}</p>}
+      <header className={styles.sectionHead}>
+        <span className={styles.sectionTile} style={{ background: meta.tone }} aria-hidden="true">
+          <Icon className="text-[18px]">{meta.icon}</Icon>
+        </span>
+        <div className={styles.sectionCopy}>
+          <h3 className={styles.sectionTitle}>{title}</h3>
+          {hint && <p className={styles.sectionHint}>{hint}</p>}
+        </div>
+      </header>
       {children}
     </section>
   );
 }
 
-function Field({ id, label, hint, required, children }) {
+function Field({ id, label, hint, required, group = false, children }) {
   const hintId = hint ? `${id}-hint` : undefined;
+  const labelText = (
+    <>
+      {label}
+      {required && <i className={styles.fieldRequired}>*</i>}
+    </>
+  );
   return (
     <div className={styles.fieldGroup}>
-      <label className={styles.fieldLabel} htmlFor={id}>
-        {label}
-        {required && <i className={styles.fieldRequired}>*</i>}
-      </label>
+      {group ? (
+        <span className={styles.fieldLabel}>{labelText}</span>
+      ) : (
+        <label className={styles.fieldLabel} htmlFor={id}>{labelText}</label>
+      )}
       {children(hintId)}
       {hint && <p id={hintId} className={styles.fieldHint}>{hint}</p>}
     </div>
@@ -66,7 +116,21 @@ export function GeneralSection({ form, onChange, keyInfo }) {
     <SettingsSection id="general" title="General information">
       <TextField id="key-name" label="Key name" required value={form.name} onChange={(event) => onChange("name", event.target.value)} maxLength={120} autoComplete="off" />
       <TextField id="key-description" label="Description" value={form.description} onChange={(event) => onChange("description", event.target.value)} placeholder="Internal description (optional)" maxLength={500} autoComplete="off" />
-      <p className={styles.usageLine}>{keyInfo?.keyPrefix} · Used {Number(keyInfo?.quotaTokens || 0).toLocaleString()} accounted tokens / ${Number(keyInfo?.quotaCost || 0).toFixed(4)} this period</p>
+      <div className={styles.mini}>
+        <div className={styles.miniCard} style={{ background: "var(--brand-lavender)" }}>
+          <span>Tokens this period</span>
+          <b>{compactNumber(keyInfo?.quotaTokens)}</b>
+        </div>
+        <div className={styles.miniCard} style={{ background: "var(--brand-peach)" }}>
+          <span>Cost this period</span>
+          <b>{costLabel(keyInfo?.quotaCost)}</b>
+        </div>
+        <div className={`${styles.miniCard} ${styles.miniCardPlain}`}>
+          <span>Created</span>
+          <b>{shortDate(keyInfo?.createdAt)}</b>
+          <small>{keyInfo?.lastUsedAt ? `Last used ${shortDate(keyInfo.lastUsedAt)}` : "Never used"}</small>
+        </div>
+      </div>
     </SettingsSection>
   );
 }
@@ -107,11 +171,21 @@ export function QuotaSettings({ form, onChange }) {
         <TextField id="key-max-tokens" label="Max tokens quota" value={form.maxTokensQuota} onChange={(event) => onChange("maxTokensQuota", event.target.value)} inputMode="numeric" placeholder="Unlimited" hint="Leave empty for unlimited tokens." autoComplete="off" />
         <TextField id="key-max-cost" label="Max cost (USD)" value={form.maxCostUsd} onChange={(event) => onChange("maxCostUsd", event.target.value)} inputMode="decimal" placeholder="Unlimited" hint="Leave empty for unlimited cost. Cost quotas require model pricing." autoComplete="off" />
       </div>
-      <Field id="key-quota-cycle" label="Quota reset cycle">
+      <Field id="key-quota-cycle" label="Quota reset cycle" group>
         {() => (
-          <select id="key-quota-cycle" className={styles.fieldSelect} value={form.quotaResetCycle} onChange={(event) => onChange("quotaResetCycle", event.target.value)}>
-            {QUOTA_CYCLES.map((cycle) => <option key={cycle} value={cycle}>{cycle === "lifetime" ? "No reset / Lifetime" : cycle[0].toUpperCase() + cycle.slice(1)}</option>)}
-          </select>
+          <div className={`${styles.filterGroup} ${styles.seg}`} role="group" aria-label="Quota reset cycle">
+            {QUOTA_CYCLES.map((cycle) => (
+              <button
+                key={cycle}
+                type="button"
+                className={styles.filterPill}
+                aria-pressed={form.quotaResetCycle === cycle}
+                onClick={() => onChange("quotaResetCycle", cycle)}
+              >
+                {cycle === "lifetime" ? "Lifetime" : cycle[0].toUpperCase() + cycle.slice(1)}
+              </button>
+            ))}
+          </div>
         )}
       </Field>
     </SettingsSection>
@@ -193,15 +267,20 @@ export function EndpointPermissions({ values, onChange }) {
   const noneSelected = values.length === 0;
   return (
     <SettingsSection id="endpoints" title="Allowed endpoints / modalities" hint="Only endpoint families supported by JRouter are listed. Clearing every permission denies all inference requests.">
-      <div className={styles.choiceGrid}>
+      <div className={styles.epList}>
         {API_KEY_ENDPOINTS.map(({ value, label, hint }) => (
-          <label key={value} className={styles.optionCard}>
-            <input type="checkbox" checked={values.includes(value)} onChange={(event) => onChange(event.target.checked ? [...values, value] : values.filter((item) => item !== value))} />
-            <span>
-              <span className={styles.optionTitle}>{label}</span>
-              <span className={styles.optionHint}>{hint}</span>
-            </span>
-          </label>
+          <div key={value} className={styles.epRow}>
+            <div className={styles.epCopy}>
+              <b>{label}</b>
+              <span className={styles.epHint}>{hint}</span>
+            </div>
+            <Toggle
+              size="sm"
+              aria-label={`Allow ${label}`}
+              checked={values.includes(value)}
+              onChange={(checked) => onChange(checked ? [...values, value] : values.filter((item) => item !== value))}
+            />
+          </div>
         ))}
       </div>
       <p className={styles.endpointWarning} role="status">{noneSelected ? "No endpoint is allowed. This key will reject every inference request." : ""}</p>
