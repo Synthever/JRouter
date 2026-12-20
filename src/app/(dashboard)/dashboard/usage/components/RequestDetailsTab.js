@@ -1,7 +1,8 @@
 ﻿"use client";
 import Icon from "@/shared/components/Icon";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { ArrowUpRight, ArrowDownLeft } from "lucide-react";
 import Button from "@/shared/components/Button";
 import Drawer from "@/shared/components/Drawer";
 import Pagination from "@/shared/components/Pagination";
@@ -9,6 +10,8 @@ import Input from "@/shared/components/Input";
 import StatusBadge from "@/shared/components/StatusBadge";
 import UsageMenu from "./UsageMenu";
 import { cn } from "@/shared/utils/cn";
+import { fmtTokens } from "../../components/KpiBentoGrid";
+import dash from "../../components/LatestRequestsTable.module.css";
 import { AI_PROVIDERS, getProviderByAlias, ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX, OPENAI_COMPATIBLE_PREFIX } from "@/shared/constants/providers";
 import styles from "../usage.module.css";
 
@@ -95,7 +98,6 @@ function CollapsibleSection({ title, children, defaultOpen = false, icon = null 
 function getCachedTokens(tokens) {
   return tokens?.cached_tokens || tokens?.cache_read_input_tokens || 0;
 }
-
 function getCacheCreationTokens(tokens) {
   return tokens?.cache_creation_input_tokens || 0;
 }
@@ -107,6 +109,66 @@ function getInputTokens(tokens) {
   // rows don't under-report input.
   const cache = getCachedTokens(tokens);
   return prompt < cache ? cache : prompt;
+}
+
+function isSuccessStatus(status) {
+  const s = String(status || "").toLowerCase();
+  return s === "success" || s === "ok" || s === "200";
+}
+
+// Status text as the dashboard table shows it (OK / Partial / error code).
+function statusLabel(status) {
+  const s = String(status || "").toLowerCase();
+  if (s === "ok" || s === "success" || s === "200") return "OK";
+  if (s === "partial" || s.startsWith("3") || s.includes("stream")) return "Partial";
+  return s.startsWith("4") || s.startsWith("5") ? s : "Error";
+}
+
+// Same presentation helpers as the dashboard's Latest requests panel
+// (components/LatestRequestsTable.js) so both tables read identically.
+function timeAgo(timestamp) {
+  if (!timestamp) return "just now";
+  const diff = Math.floor((Date.now() - new Date(timestamp)) / 1000);
+  if (diff < 10) return "just now";
+  if (diff < 60) return `${diff}s ago`;
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return `${Math.floor(diff / 86400)}d ago`;
+}
+
+function formatDuration(ms) {
+  return ms >= 1000 ? `${(ms / 1000).toFixed(2)}s` : `${Math.round(ms)}ms`;
+}
+
+function renderStatusBadge(status) {
+  const s = String(status || "ok").toLowerCase();
+  if (s === "ok" || s === "success" || s === "200") {
+    return (
+      <StatusBadge variant="success" className={cn(dash.statusBadge, dash.success)}>
+        OK
+      </StatusBadge>
+    );
+  }
+  if (s === "partial" || s.startsWith("3") || s.includes("stream")) {
+    return (
+      <StatusBadge variant="warning" className={cn(dash.statusBadge, dash.warning)}>
+        Partial
+      </StatusBadge>
+    );
+  }
+  return (
+    <StatusBadge variant="error" className={dash.statusBadge}>
+      {s.startsWith("4") || s.startsWith("5") ? s : "Error"}
+    </StatusBadge>
+  );
+}
+
+// Detail rows carry metadata only; payload fields exist only when the request
+// was recorded with observability on, and the API redacts them for the UI.
+function payloadText(value) {
+  if (value === undefined || value === null) return "[Not recorded]";
+  if (typeof value === "object" && value.redacted === true) return "[Redacted]";
+  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }
 
 export default function RequestDetailsTab() {
@@ -122,6 +184,7 @@ export default function RequestDetailsTab() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [providers, setProviders] = useState([]);
   const [providerNameCache, setProviderNameCache] = useState(null);
+  const requestSeq = useRef(0);
   const [filters, setFilters] = useState({
     provider: "",
     startDate: "",
@@ -142,6 +205,7 @@ export default function RequestDetailsTab() {
   }, []);
 
   const fetchDetails = useCallback(async () => {
+    const seq = ++requestSeq.current;
     setLoading(true);
     try {
       const params = new URLSearchParams({
@@ -154,13 +218,16 @@ export default function RequestDetailsTab() {
 
       const res = await fetch(`/api/usage/request-details?${params}`);
       const data = await res.json();
+      // Fast filter typing fires overlapping requests; only the newest answer
+      // may write the table, or stale rows land under the current filters.
+      if (seq !== requestSeq.current) return;
 
       setDetails(data.details || []);
       setPagination(prev => ({ ...prev, ...data.pagination }));
     } catch (error) {
       console.error("Failed to fetch request details:", error);
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   }, [pagination.page, pagination.pageSize, filters]);
 
@@ -187,9 +254,23 @@ export default function RequestDetailsTab() {
 
   const handleClearFilters = () => {
     setFilters({ provider: "", startDate: "", endDate: "" });
+    setPagination(prev => ({ ...prev, page: 1 }));
   };
 
+  // A filter change must go back to page 1: keeping the old page number while
+  // the result set shrinks lands past the last page and renders an empty table.
+  const updateFilters = (patch) => {
+    setFilters(prev => ({ ...prev, ...patch }));
+    setPagination(prev => ({ ...prev, page: 1 }));
+  };
+
+  const formatLatency = (value) => (value === null || value === undefined ? "—" : `${value}ms`);
+
   const hasFilters = !!(filters.provider || filters.startDate || filters.endDate);
+
+  // TTFT bar scale, same rule as the dashboard panel: relative to the longest
+  // TTFT in the rows currently shown.
+  const maxTtft = Math.max(1, ...details.map((d) => d.latency?.ttft || 0));
 
   const providerOptions = [
     { value: "", label: "All Providers" },
@@ -218,7 +299,7 @@ export default function RequestDetailsTab() {
             <UsageMenu
               options={providerOptions}
               value={filters.provider}
-              onChange={(value) => setFilters({ ...filters, provider: value })}
+              onChange={(value) => updateFilters({ provider: value })}
               ariaLabel="Filter by provider"
             />
           </div>
@@ -228,7 +309,7 @@ export default function RequestDetailsTab() {
             type="datetime-local"
             label="Start Date"
             value={filters.startDate}
-            onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
+            onChange={(e) => updateFilters({ startDate: e.target.value })}
           />
 
           <Input
@@ -236,7 +317,7 @@ export default function RequestDetailsTab() {
             type="datetime-local"
             label="End Date"
             value={filters.endDate}
-            onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
+            onChange={(e) => updateFilters({ endDate: e.target.value })}
           />
         </div>
       </section>
@@ -254,75 +335,116 @@ export default function RequestDetailsTab() {
               </small>
             </h2>
             <p className={styles.sectionDescription}>
-              Per-request tokens, latency and payloads
+              Per-request tokens, latency and payloads · select a row for details
             </p>
           </div>
         </div>
 
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
+        <div className={dash.tableScroll} role="region" aria-label="Request history table" tabIndex={0}>
+          <table className={dash.table} aria-labelledby="usage-history-heading">
             <thead>
               <tr>
-                <th scope="col">Timestamp</th>
-                <th scope="col">Model</th>
-                <th scope="col">Provider</th>
-                <th scope="col" className={styles.num}>Input</th>
-                <th scope="col" className={styles.num}>Cached</th>
-                <th scope="col" className={styles.num}>Cache Write</th>
-                <th scope="col" className={styles.num}>Output</th>
-                <th scope="col">Latency</th>
-                <th scope="col" className={styles.center}>Action</th>
+                <th scope="col" className="py-2.5 px-3 font-medium">Status</th>
+                <th scope="col" className="py-2.5 px-3 font-medium">Model</th>
+                <th scope="col" className="py-2.5 px-3 font-medium">Provider</th>
+                <th scope="col" className="py-2.5 px-3 font-medium text-right">Tokens In / Out</th>
+                <th scope="col" className="py-2.5 px-3 font-medium text-right">TTFT (ms)</th>
+                <th scope="col" className="py-2.5 px-3 font-medium text-right">Latency (ms)</th>
+                <th scope="col" className="py-2.5 px-3 font-medium text-right">Timestamp</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="9" className={styles.empty}>Loading request detailsâ€¦</td>
+                  <td colSpan={7} className={dash.empty}>Loading request details…</td>
                 </tr>
               ) : details.length === 0 ? (
                 <tr>
-                  <td colSpan="9" className={styles.empty}>No request details found</td>
+                  <td colSpan={7} className={dash.empty}>No request details found</td>
                 </tr>
               ) : (
-                details.map((detail, index) => (
-                  <tr key={`${detail.id}-${index}`}>
-                    <td className="whitespace-nowrap text-[var(--text-2)]">
-                      {new Date(detail.timestamp).toLocaleString()}
-                    </td>
-                    <td className="font-mono" title={detail.model}>
-                      <span className="block max-w-[260px] truncate">{detail.model}</span>
-                    </td>
-                    <td className="max-w-[180px] truncate">
-                      {getProviderName(detail.provider, providerNameCache)}
-                    </td>
-                    <td className={styles.num}>{getInputTokens(detail.tokens).toLocaleString()}</td>
-                    <td className={`${styles.num} ${styles.muted}`}>
-                      {getCachedTokens(detail.tokens) > 0 ? getCachedTokens(detail.tokens).toLocaleString() : "â€”"}
-                    </td>
-                    <td className={`${styles.num} ${styles.muted}`}>
-                      {getCacheCreationTokens(detail.tokens) > 0 ? getCacheCreationTokens(detail.tokens).toLocaleString() : "â€”"}
-                    </td>
-                    <td className={styles.num}>
-                      {detail.tokens?.completion_tokens?.toLocaleString() || 0}
-                    </td>
-                    <td className={styles.muted}>
-                      <div className="flex flex-col gap-0.5 font-mono text-[11px]">
-                        <div>TTFT: {detail.latency?.ttft || 0}ms</div>
-                        <div>Total: {detail.latency?.total || 0}ms</div>
-                      </div>
-                    </td>
-                    <td className={styles.center}>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => handleViewDetail(detail)}
-                        aria-label={`Detail for ${detail.model}`}
-                      >
-                        Detail
-                      </Button>
-                    </td>
-                  </tr>
-                ))
+                details.map((detail, index) => {
+                  const inputTokens = getInputTokens(detail.tokens);
+                  const outputTokens = detail.tokens?.completion_tokens || 0;
+                  const ttft = detail.latency?.ttft || 0;
+                  const total = detail.latency?.total || 0;
+
+                  return (
+                    <tr
+                      key={`${detail.id}-${index}`}
+                      data-clickable="true"
+                      tabIndex={0}
+                      title="Open request details"
+                      onClick={() => handleViewDetail(detail)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleViewDetail(detail);
+                        }
+                      }}
+                    >
+                      {/* Status */}
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        {renderStatusBadge(detail.status)}
+                      </td>
+
+                      {/* Model */}
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span className={dash.model} title={detail.model}>
+                          {detail.model || "default"}
+                        </span>
+                      </td>
+
+                      {/* Provider */}
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span className={dash.providerBadge}>
+                          {getProviderName(detail.provider, providerNameCache) || "gateway"}
+                        </span>
+                      </td>
+
+                      {/* Tokens */}
+                      <td className="py-2.5 px-3 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center gap-2 text-[var(--text-2)]">
+                          <span className="text-[var(--text-3)] flex items-center u-tnum">
+                            <ArrowUpRight className="size-3 text-[var(--text-3)]" />
+                            {fmtTokens(inputTokens)}
+                          </span>
+                          <span className="text-[var(--text-3)]">·</span>
+                          <span className="text-[var(--pos)] flex items-center u-tnum">
+                            <ArrowDownLeft className="size-3 text-[var(--pos)]" />
+                            {fmtTokens(outputTokens)}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* TTFT */}
+                      <td className="py-2.5 px-3 whitespace-nowrap text-right">
+                        {ttft > 0 ? (
+                          <div className={dash.timing} title="Bar scaled to the longest TTFT in this view">
+                            <span className={dash.ttftTrack} aria-hidden="true">
+                              <i className={dash.ttftFill} style={{ width: `${(ttft / maxTtft) * 100}%` }} />
+                            </span>
+                            <span className="text-[var(--text-3)] u-tnum">{Math.round(ttft)}ms</span>
+                          </div>
+                        ) : (
+                          <span className="text-[var(--text-3)] u-tnum">—</span>
+                        )}
+                      </td>
+
+                      {/* Latency */}
+                      <td className="py-2.5 px-3 whitespace-nowrap text-right text-[var(--text)] font-medium u-tnum">
+                        {total > 0 ? formatDuration(total) : "—"}
+                      </td>
+
+                      {/* Timestamp */}
+                      <td className="py-2.5 px-3 whitespace-nowrap text-right text-[var(--text-3)] text-[11px] u-tnum">
+                        <span title={new Date(detail.timestamp).toLocaleString()}>
+                          {timeAgo(detail.timestamp)}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -367,15 +489,15 @@ export default function RequestDetailsTab() {
               <div>
                 <dt>Status</dt>
                 <dd>
-                  <StatusBadge variant={selectedDetail.status === "success" ? "success" : "error"}>
-                    {selectedDetail.status}
+                  <StatusBadge variant={isSuccessStatus(selectedDetail.status) ? "success" : "error"}>
+                    {statusLabel(selectedDetail.status)}
                   </StatusBadge>
                 </dd>
               </div>
               <div>
                 <dt>Latency</dt>
                 <dd className="font-mono">
-                  TTFT {selectedDetail.latency?.ttft || 0}ms Â· Total {selectedDetail.latency?.total || 0}ms
+                  TTFT {formatLatency(selectedDetail.latency?.ttft)} · Total {formatLatency(selectedDetail.latency?.total)}
                 </dd>
               </div>
               <div>
@@ -441,7 +563,7 @@ export default function RequestDetailsTab() {
                 ) : (
                   <p className={styles.description}>
                     Reason: <span className="font-mono">{selectedDetail.pxpipe.reason}</span>
-                    {selectedDetail.pxpipe.detail ? ` â€” ${selectedDetail.pxpipe.detail}` : ""}
+                    {selectedDetail.pxpipe.detail ? ` — ${selectedDetail.pxpipe.detail}` : ""}
                   </p>
                 )}
               </div>
@@ -450,14 +572,14 @@ export default function RequestDetailsTab() {
             <div className="flex flex-col gap-3">
               <CollapsibleSection title="1. Client Request (Input)" defaultOpen={true} icon="input">
                 <pre className={styles.codeBlock}>
-                  {JSON.stringify(selectedDetail.request, null, 2)}
+                  {payloadText(selectedDetail.request)}
                 </pre>
               </CollapsibleSection>
 
               {selectedDetail.providerRequest && (
                 <CollapsibleSection title="2. Provider Request (Translated)" icon="translate">
                   <pre className={styles.codeBlock}>
-                    {JSON.stringify(selectedDetail.providerRequest, null, 2)}
+                    {payloadText(selectedDetail.providerRequest)}
                   </pre>
                 </CollapsibleSection>
               )}
@@ -465,10 +587,7 @@ export default function RequestDetailsTab() {
               {selectedDetail.providerResponse && (
                 <CollapsibleSection title="3. Provider Response (Raw)" icon="data_object">
                   <pre className={styles.codeBlock}>
-                    {typeof selectedDetail.providerResponse === 'object'
-                      ? JSON.stringify(selectedDetail.providerResponse, null, 2)
-                      : selectedDetail.providerResponse
-                    }
+                    {payloadText(selectedDetail.providerResponse)}
                   </pre>
                 </CollapsibleSection>
               )}
@@ -483,7 +602,11 @@ export default function RequestDetailsTab() {
 
                 <h4 className={styles.fieldLabel}>Content</h4>
                 <pre className={styles.codeBlock}>
-                  {selectedDetail.response?.content || "[No content]"}
+                  {selectedDetail.response === undefined
+                    ? "[Not recorded]"
+                    : selectedDetail.response?.redacted
+                      ? "[Redacted]"
+                      : selectedDetail.response?.content || "[No content]"}
                 </pre>
               </CollapsibleSection>
             </div>

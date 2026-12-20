@@ -880,3 +880,72 @@ export async function getRecentLogs(limit = 200, { format = "text" } = {}) {
     return [];
   }
 }
+
+// Rows for the Usage → Details tab. The dashboard's "Latest requests" panel and
+// this table must list the same requests, so both read usageHistory (written for
+// every completed request). Request payloads live in requestDetails, which only
+// records while observability is on, so it is never the source of the row list.
+export async function getUsageRequestDetails(filter = {}) {
+  const db = await getAdapter();
+  const conds = [];
+  const params = [];
+
+  if (filter.provider) { conds.push("provider = ?"); params.push(filter.provider); }
+  if (filter.model) { conds.push("model = ?"); params.push(filter.model); }
+  if (filter.connectionId) { conds.push("connectionId = ?"); params.push(filter.connectionId); }
+  if (filter.status) { conds.push("status = ?"); params.push(filter.status); }
+  if (filter.startDate) { conds.push("timestamp >= ?"); params.push(new Date(filter.startDate).toISOString()); }
+  if (filter.endDate) { conds.push("timestamp <= ?"); params.push(new Date(filter.endDate).toISOString()); }
+
+  const where = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
+  const cntRow = db.get(`SELECT COUNT(*) as c FROM usageHistory ${where}`, params);
+  const totalItems = cntRow ? cntRow.c : 0;
+
+  const page = filter.page || 1;
+  const pageSize = filter.pageSize || 20;
+  const totalPages = Math.ceil(totalItems / pageSize);
+  const offset = (page - 1) * pageSize;
+
+  const rows = db.all(
+    `SELECT id, timestamp, provider, model, connectionId, promptTokens, completionTokens, status, tokens, meta
+     FROM usageHistory ${where} ORDER BY id DESC LIMIT ? OFFSET ?`,
+    [...params, pageSize, offset],
+  );
+
+  const details = rows.map((r) => {
+    const tokens = parseJson(r.tokens, {}) || {};
+    if (tokens.prompt_tokens === undefined && tokens.input_tokens === undefined) {
+      tokens.prompt_tokens = r.promptTokens ?? 0;
+    }
+    if (tokens.completion_tokens === undefined && tokens.output_tokens === undefined) {
+      tokens.completion_tokens = r.completionTokens ?? 0;
+    }
+    const latency = parseJson(r.meta, {})?.latency || {};
+    return {
+      id: r.id,
+      timestamp: r.timestamp,
+      provider: r.provider,
+      model: r.model,
+      connectionId: r.connectionId,
+      status: r.status || "ok",
+      tokens,
+      latency: {
+        ttft: Number.isFinite(latency.ttft) && latency.ttft >= 0 ? latency.ttft : null,
+        total: Number.isFinite(latency.total) && latency.total >= 0 ? latency.total : null,
+      },
+    };
+  });
+
+  return {
+    details,
+    pagination: { page, pageSize, totalItems, totalPages, hasNext: page < totalPages, hasPrev: page > 1 },
+  };
+}
+
+// Provider filter options for the Details tab — same source as the rows above,
+// so a provider shown in the dropdown always matches at least one row.
+export async function getDistinctUsageProviders() {
+  const db = await getAdapter();
+  const rows = db.all(`SELECT DISTINCT provider FROM usageHistory WHERE provider IS NOT NULL ORDER BY provider ASC`);
+  return rows.map((r) => r.provider);
+}

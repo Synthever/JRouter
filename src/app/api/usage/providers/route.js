@@ -1,17 +1,18 @@
 import { NextResponse } from "next/server";
-import { getDistinctProviders } from "@/lib/requestDetailsDb";
+import { getDistinctUsageProviders } from "@/lib/usageDb";
 import { getProviderNodes } from "@/lib/localDb";
 import { providerDisplayLabel } from "@/lib/db/helpers/providerLabel.js";
 
 /**
  * GET /api/usage/providers
- * Returns list of unique providers from request details
+ * Provider filter options for the Details tab — same table as the rows, so every
+ * option matches at least one row and the filter keys stay in sync.
  */
 export async function GET() {
   try {
     // Query DISTINCT provider column directly — avoids parsing every row's
     // full JSON blob (can be hundreds of MB), which previously caused OOM.
-    const providerIds = await getDistinctProviders();
+    const providerIds = await getDistinctUsageProviders();
 
     const providerNodes = await getProviderNodes();
     const nodeMap = {};

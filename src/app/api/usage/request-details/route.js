@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
-import { getRequestDetails } from "@/lib/usageDb";
+import { getUsageRequestDetails } from "@/lib/usageDb";
 
 /**
  * GET /api/usage/request-details
  * Query parameters: page, pageSize (1-100), provider, model, connectionId, status, startDate, endDate
+ *
+ * Rows come from usageHistory, the same table behind the dashboard's Latest
+ * requests panel, so both views show identical requests.
  */
 export async function GET(request) {
   try {
@@ -46,9 +49,9 @@ export async function GET(request) {
     if (startDate) filter.startDate = startDate;
     if (endDate) filter.endDate = endDate;
     
-    const result = await getRequestDetails(filter);
+    const result = await getUsageRequestDetails(filter);
 
-    // Redact conversation payloads: the stored details include full request
+    // Redact conversation payloads: a detail row may carry the stored request
     // bodies (user prompts, tool calls) and provider responses. Returning them
     // wholesale lets any dashboard-authenticated user (or, if requireLogin is
     // disabled, anyone) read every user's conversation history. Keep the
