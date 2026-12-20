@@ -1311,6 +1311,17 @@
     font-size: 16px;
   }
 
+  /* A shrinkable pill wraps the masked prefix one character per line; keep it on
+     one line and let the flex row wrap instead. */
+  .configureSub .keyValue {
+    flex: none;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+
   .configureLayout {
     flex-direction: column;
   }
