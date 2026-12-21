@@ -10,7 +10,7 @@ import CooldownTimer from "./CooldownTimer";
 import StatusBadge from "@/shared/components/StatusBadge";
 import styles from "../providers.module.css";
 
-export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, onExportAuth = null, oneByOneStatus = null, autoPing = null }) {
+export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, onExportAuth = null, oneByOneStatus = null, autoPing = null, onRestoreDemotion = null }) {
   const [showProxyDropdown, setShowProxyDropdown] = useState(false);
   const [updatingProxy, setUpdatingProxy] = useState(false);
   const proxyDropdownRef = useRef(null);
@@ -227,6 +227,17 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
                 ⬇ demoted
               </span>
             )}
+            {connection.demotedAt && !isOff && onRestoreDemotion && (
+              <button
+                type="button"
+                onClick={onRestoreDemotion}
+                className={styles.connRestore}
+                title="Clear demoted status and return this key to its priority position"
+                aria-label={`Restore ${displayName} from demoted`}
+              >
+                Restore
+              </button>
+            )}
             <StatusBadge dot={false}>
               {authLabel}
             </StatusBadge>
@@ -361,6 +372,7 @@ ConnectionRow.propTypes = {
     testStatus: PropTypes.string,
     isActive: PropTypes.bool,
     lastError: PropTypes.string,
+    demotedAt: PropTypes.string,
     priority: PropTypes.number,
     globalPriority: PropTypes.number,
   }).isRequired,
@@ -381,6 +393,7 @@ ConnectionRow.propTypes = {
   onEdit: PropTypes.func.isRequired,
   onDelete: PropTypes.func.isRequired,
   onExportAuth: PropTypes.func,
+  onRestoreDemotion: PropTypes.func,
   oneByOneStatus: PropTypes.shape({
     state: PropTypes.string,
     error: PropTypes.string,

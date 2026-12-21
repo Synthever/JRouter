@@ -121,6 +121,8 @@ export async function PUT(request, { params }) {
     if (testStatus !== undefined) updateData.testStatus = testStatus;
     if (lastError !== undefined) updateData.lastError = lastError;
     if (lastErrorAt !== undefined) updateData.lastErrorAt = lastErrorAt;
+    // Restore action: demotedAt is server-written, so the client may only clear it.
+    if (body.demotedAt === null) updateData.demotedAt = null;
 
     if (
       shouldMergeProviderSpecificData(

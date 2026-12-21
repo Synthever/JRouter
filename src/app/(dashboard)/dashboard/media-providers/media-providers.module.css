@@ -697,6 +697,22 @@
   font-size: 10px;
 }
 
+.demoteRestore {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--mp-mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.demoteRestore:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
 .cooldown {
   color: var(--warn);
   font-family: var(--mp-mono);

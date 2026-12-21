@@ -1050,6 +1050,23 @@
   font-size: 12px;
 }
 
+.connRestore {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.connRestore:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
 .connError {
   display: block;
   max-width: 100%;

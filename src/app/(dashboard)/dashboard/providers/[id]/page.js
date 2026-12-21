@@ -17,6 +17,7 @@ import { translate } from "@/i18n/runtime";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { collectVisibleModelIds, getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
 import { applyDemotionOverlay, reorderTarget } from "@/sse/services/demotion.js";
+import { useNotificationStore } from "@/store/notificationStore";
 import ModelRow from "./ModelRow";
 import PassthroughModelsSection from "./PassthroughModelsSection";
 import CompatibleModelsSection from "./CompatibleModelsSection";
@@ -1028,6 +1029,20 @@ export default function ProviderDetailPage() {
     }
   };
 
+  const handleRestoreDemotion = async (id) => {
+    try {
+      const res = await fetch(`/api/providers/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ demotedAt: null }),
+      });
+      if (!res.ok) throw new Error("Failed to restore key");
+      setConnections(prev => prev.map(c => c.id === id ? { ...c, demotedAt: null } : c));
+    } catch (error) {
+      useNotificationStore.getState().error(error.message);
+    }
+  };
+
   const handleSwapPriority = async (id, swapWithId, swapDemotion = false) => {
     if (reorderBusy.current || !swapWithId) return;
     reorderBusy.current = true;
@@ -1227,6 +1242,7 @@ export default function ProviderDetailPage() {
                 onMoveUp={() => up && handleSwapPriority(conn.id, up.id, up.swapDemotion)}
                 onMoveDown={() => down && handleSwapPriority(conn.id, down.id, down.swapDemotion)}
                 onToggleActive={(isActive) => handleUpdateConnectionStatus(conn.id, isActive)}
+                onRestoreDemotion={() => handleRestoreDemotion(conn.id)}
                 autoPing={AUTO_PING_SETTINGS_KEYS[providerId] && conn.authType === "oauth" ? {
                   isActive: autoPing.connections[conn.id] === true || autoPing.schedules?.[conn.id]?.enabled === true,
                   reactiveOn: autoPing.connections[conn.id] === true,

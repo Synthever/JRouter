@@ -4,6 +4,7 @@ import Icon from "@/shared/components/Icon";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { getStatusVariant } from "@/shared/utils/connectionStatus";
 import { applyDemotionOverlay, reorderTarget } from "@/sse/services/demotion.js";
+import { useNotificationStore } from "@/store/notificationStore";
 import PropTypes from "prop-types";
 import { Button, Modal, Select, Toggle, EditConnectionModal, ConfirmModal } from "@/shared/components";
 import styles from "../../media-providers/media-providers.module.css";
@@ -40,7 +41,7 @@ function CooldownTimer({ until }) {
 CooldownTimer.propTypes = { until: PropTypes.string.isRequired };
 
 // ── ConnectionRow ──────────────────────────────────────────────
-function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete }) {
+function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, onRestoreDemotion = null }) {
   const [showProxyDropdown, setShowProxyDropdown] = useState(false);
   const [updatingProxy, setUpdatingProxy] = useState(false);
   const [isCooldown, setIsCooldown] = useState(false);
@@ -150,6 +151,17 @@ function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMov
               >
                 ⬇ demoted
               </span>
+            )}
+            {connection.demotedAt && connection.isActive !== false && onRestoreDemotion && (
+              <button
+                type="button"
+                onClick={onRestoreDemotion}
+                className={styles.demoteRestore}
+                title="Clear demoted status and return this key to its priority position"
+                aria-label={`Restore ${displayName} from demoted`}
+              >
+                Restore
+              </button>
             )}
             {hasAnyProxy && (
               <span className={`${styles.badge} ${proxyBadgeClass}`}>Proxy</span>
@@ -488,6 +500,20 @@ export default function ConnectionsCard({ providerId, isOAuth }) {
     } catch (e) { console.log("toggle error:", e); }
   };
 
+  const handleRestoreDemotion = async (id) => {
+    try {
+      const res = await fetch(`/api/providers/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ demotedAt: null }),
+      });
+      if (!res.ok) throw new Error("Failed to restore key");
+      setConnections((prev) => prev.map((c) => c.id === id ? { ...c, demotedAt: null } : c));
+    } catch (e) {
+      useNotificationStore.getState().error(e.message);
+    }
+  };
+
   const handleUpdateProxy = async (connId, proxyPoolId) => {
     try {
       const res = await fetch(`/api/providers/${connId}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ proxyPoolId: proxyPoolId || null }) });
@@ -596,6 +622,7 @@ export default function ConnectionsCard({ providerId, isOAuth }) {
                   onMoveUp={() => up && handleSwapPriority(conn.id, up.id, up.swapDemotion)}
                   onMoveDown={() => down && handleSwapPriority(conn.id, down.id, down.swapDemotion)}
                   onToggleActive={(isActive) => handleToggleActive(conn.id, isActive)}
+                  onRestoreDemotion={() => handleRestoreDemotion(conn.id)}
                   onUpdateProxy={(poolId) => handleUpdateProxy(conn.id, poolId)}
                   onEdit={() => { setSelectedConnection(conn); setShowEditModal(true); }}
                   onDelete={() => handleDelete(conn.id)}
